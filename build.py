@@ -1295,6 +1295,13 @@ TOOLS = [
                     "name_label": "השם שלכם", "placeholder": "לדוגמה: דנה לוי",
                     "need_draw": "ציירו את החתימה, או עברו להקלדה.",
                     "need_text": "הקלידו את השם לחתימה."}},
+            {"name": "placement", "type": "placement",
+             "en": {"label": "Where to sign", "hint": "Tap the page where the signature goes, or drag the box. Use the arrows to switch pages.",
+                    "page": "Page {n} of {m}", "prev": "Previous page", "next": "Next page",
+                    "loading": "Loading the page…", "here": "Signature"},
+             "he": {"label": "איפה לחתום", "hint": "לחצו על המקום בעמוד שבו החתימה תופיע, או גררו את המסגרת. עם החצים עוברים בין העמודים.",
+                    "page": "עמוד {n} מתוך {m}", "prev": "העמוד הקודם", "next": "העמוד הבא",
+                    "loading": "טוען את העמוד…", "here": "החתימה"}},
             {"name": "page", "type": "select", "default": "-1", "values": ["-1", "1"],
              "en": {"label": "Page", "labels": ["Last page", "First page"]},
              "he": {"label": "עמוד", "labels": ["העמוד האחרון", "העמוד הראשון"]}},
@@ -1312,11 +1319,11 @@ TOOLS = [
             "title": "Sign PDF Online Free – Draw or Type Your Signature | PDFPro",
             "desc": "Draw your signature with a mouse or finger, or type your name, and add it to a PDF without printing or scanning. Free, no sign-up.",
             "h1": "Sign a PDF",
-            "lead": "Draw your signature with your mouse or finger, or type your name, and place it on the page you choose. No printing, no scanning.",
+            "lead": "Draw your signature with your mouse or finger, or type your name, then tap the exact spot on any page where it should go. No printing, no scanning.",
             "run": "Sign PDF",
             "steps": [
                 ("Choose your PDF", "Drop the file into the box above."),
-                ("Draw or type your signature", "Then choose the page and where the signature goes."),
+                ("Draw or type your signature", "Then tap the spot on the page where it goes."),
                 ("Download the signed PDF", "The signature, and the date if you want it, are added to the page."),
             ],
             "faqs": [
@@ -1332,11 +1339,11 @@ TOOLS = [
             "title": "חתימה דיגיטלית על מסמך PDF אונליין בחינם – גם מהנייד | PDFPro",
             "desc": "חתימה דיגיטלית על מסמך PDF אונליין: מציירים חתימה עם העכבר או עם האצבע, או מקלידים שם, בלי להדפיס ולסרוק. בחינם ובלי הרשמה.",
             "h1": "חתימה דיגיטלית על PDF",
-            "lead": "חותמים על מסמך PDF אונליין, מהמחשב או מהטלפון: מציירים את החתימה עם העכבר או עם האצבע, או מקלידים שם, ובוחרים איפה היא תופיע. בלי מדפסת ובלי סורק.",
+            "lead": "חותמים על מסמך PDF אונליין, מהמחשב או מהטלפון: מציירים את החתימה עם העכבר או עם האצבע, או מקלידים שם, ולוחצים על המקום המדויק בעמוד שבו היא תופיע. בלי מדפסת ובלי סורק.",
             "run": "חתום על PDF",
             "steps": [
                 ("בוחרים את ה-PDF", "גוררים את הקובץ לתיבה למעלה."),
-                ("מציירים או מקלידים חתימה", "ואז בוחרים עמוד ואיפה החתימה תופיע."),
+                ("מציירים או מקלידים חתימה", "ואז לוחצים על המקום בעמוד שבו החתימה תופיע."),
                 ("מורידים את ה-PDF החתום", "החתימה, ואם רוצים גם התאריך, מתווספות לעמוד."),
             ],
             "faqs": [
@@ -2158,6 +2165,10 @@ def option_html(opt: dict, lang: str) -> str:
     <input id="{fid}" name="{name}" type="text" dir="auto" autocomplete="name" placeholder="{esc(o['placeholder'])}" disabled>
   </div>
 </div>"""
+    if opt["type"] == "placement":
+        # filled by sign.js once a PDF is chosen: the page preview to tap/drag on
+        attrs = "".join(f' data-{k}="{esc(o[k])}"' for k in ("label", "hint", "page", "prev", "next", "loading", "here"))
+        return f'<div class="sig-place" id="sig-place" hidden{attrs}></div>'
     if opt["type"] == "password":
         mn = f' data-minlength="{opt["minlength"]}"' if opt.get("minlength") else ""
         ac = opt.get("autocomplete", "off")

@@ -65,6 +65,7 @@
       li.appendChild(rm);
       list.appendChild(li);
     });
+    if (window.TOOL_HOOKS && window.TOOL_HOOKS.files) window.TOOL_HOOKS.files(files);
     var need = cfg.minFiles || 1;
     runBtn.disabled = busy || files.length < need;
     if (!busy && files.length > 0 && files.length < need) setStatus(t.need_more);
