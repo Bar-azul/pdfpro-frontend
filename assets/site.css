@@ -117,7 +117,7 @@ details p{margin:.8rem 0 0}
 .tool-result.show{display:block}
 .tool-result h2{margin:0 0 .6rem;font-size:1.05rem;color:var(--ok)}
 .tool-result .downloads{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start}
-.tool-result .cta{margin-top:0}
+.tool-result .cta{margin-top:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;text-align:center;padding-inline:1.4rem}
 .tool-result pre{white-space:pre-wrap;background:white;border:1px solid var(--border);border-radius:8px;padding:.8rem;margin-top:.8rem;max-height:220px;overflow:auto;font-size:.85rem;color:var(--text)}
 .tool-note{font-size:.85rem;color:var(--muted);margin-top:.4rem}
 #tool-preview{unicode-bidi:plaintext;text-align:start;white-space:pre-wrap}
