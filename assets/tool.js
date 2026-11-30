@@ -110,9 +110,16 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 30000);
   }
+  // a long file name is shortened in the middle on the button (the saved file keeps
+  // its full name): on a phone it pushed the button out of the result box
+  function shortName(name) {
+    if (name.length <= 34) return name;
+    return name.slice(0, 16) + '…' + name.slice(-16);
+  }
   function downloadButton(url, filename, label) {
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'cta'; b.textContent = label || (t.download + ' ' + filename);
+    b.type = 'button'; b.className = 'cta'; b.textContent = label || (t.download + ' ' + shortName(filename));
+    b.title = filename;
     b.onclick = function () {
       b.disabled = true;
       fetch(API + url).then(function (r) {
