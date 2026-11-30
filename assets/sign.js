@@ -111,7 +111,7 @@
   var dateSel = document.getElementById('opt-add_date');
   var pv = null;   // {pdf, count, n, dims: {page: [w, h] in points}, items: [{id, n, x, y, s}], active}
   var lib = null, renderTask = null, token = 0, moved = false, seq = 0;
-  var stage, pcan, info, prevB, nextB, addB, summary;
+  var stage, pcan, info, prevB, nextB, addB, summary, num, ofTxt, strip, observer;
   var MIN_S = 0.4, MAX_S = 2.6;
 
   function rows(show) {
@@ -187,6 +187,7 @@
     pages.sort(function (a, b) { return a - b; });
     summary.textContent = (pv.items.length === 1 ? place.dataset.countOne : place.dataset.countMany)
       .replace('{k}', pv.items.length).replace('{pages}', pages.join(', '));
+    markThumbs(false);
     var first = pv.items[0];
     custom(pageSel, String(first.n));
     custom(posSel, first.x.toFixed(4) + '|' + first.y.toFixed(4));
@@ -212,8 +213,22 @@
     var rtl = document.documentElement.dir === 'rtl';   // "next" points the way the text reads
     prevB = document.createElement('button'); prevB.type = 'button'; prevB.textContent = rtl ? '›' : '‹'; prevB.setAttribute('aria-label', place.dataset.prev);
     nextB = document.createElement('button'); nextB.type = 'button'; nextB.textContent = rtl ? '‹' : '›'; nextB.setAttribute('aria-label', place.dataset.next);
-    info = document.createElement('span'); info.className = 'sp-info'; info.setAttribute('aria-live', 'polite');
+    // "Page [ 3 ] of 24": the number is an input, so a long document can be jumped
+    info = document.createElement('span'); info.className = 'sp-info';
+    var tpl = place.dataset.page.split('{n}');
+    var before = document.createElement('span'); before.textContent = tpl[0];
+    num = document.createElement('input'); num.type = 'number'; num.min = '1'; num.className = 'sp-num';
+    num.inputMode = 'numeric'; num.setAttribute('aria-label', place.dataset.label + ': ' + tpl[0].trim());
+    ofTxt = document.createElement('span'); ofTxt.dataset.tpl = tpl[1] || '';
+    info.appendChild(before); info.appendChild(num); info.appendChild(ofTxt);
     nav.appendChild(prevB); nav.appendChild(info); nav.appendChild(nextB);
+    function jump() {
+      if (!pv) return;
+      var n = parseInt(num.value, 10);
+      if (n >= 1 && n <= pv.count && n !== pv.n) show(n); else num.value = pv.n;
+    }
+    num.addEventListener('change', jump);
+    num.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); jump(); } });
     head.appendChild(lbl); head.appendChild(nav);
     var hint = document.createElement('p'); hint.className = 'hint'; hint.textContent = place.dataset.hint;
     stage = document.createElement('div'); stage.className = 'sp-stage';
@@ -222,7 +237,12 @@
     addB = document.createElement('button'); addB.type = 'button'; addB.className = 'link-btn sp-add'; addB.textContent = place.dataset.add;
     summary = document.createElement('span'); summary.className = 'sp-summary'; summary.setAttribute('aria-live', 'polite');
     foot.appendChild(addB); foot.appendChild(summary);
-    place.appendChild(head); place.appendChild(hint); place.appendChild(stage); place.appendChild(foot);
+    strip = document.createElement('div'); strip.className = 'sp-thumbs';
+    place.appendChild(head); place.appendChild(hint); place.appendChild(stage); place.appendChild(foot); place.appendChild(strip);
+    strip.addEventListener('click', function (e) {
+      var t = e.target.closest && e.target.closest('.sp-thumb');
+      if (t && pv) show(+t.dataset.n);
+    });
 
     prevB.addEventListener('click', function () { if (pv && pv.n > 1) show(pv.n - 1); });
     nextB.addEventListener('click', function () { if (pv && pv.n < pv.count) show(pv.n + 1); });
@@ -288,11 +308,67 @@
     });
   }
 
+  /* Page strip under the preview: one small button per page, rendered only when it
+     scrolls into view (a 100-page file doesn't render 100 pages up front). A badge
+     shows how many signatures a page has. */
+  function thumbs() {
+    if (pv.count < 2) return;
+    strip.hidden = false;
+    var my = token, frag = document.createDocumentFragment();
+    for (var n = 1; n <= pv.count; n++) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'sp-thumb'; b.dataset.n = n;
+      b.setAttribute('aria-label', place.dataset.page.replace('{n}', n).replace('{m}', pv.count));
+      var c = document.createElement('canvas'); c.width = 1; c.height = 1;
+      var t = document.createElement('span'); t.className = 'sp-tn'; t.textContent = n;
+      var g = document.createElement('span'); g.className = 'sp-badge'; g.hidden = true;
+      b.appendChild(c); b.appendChild(t); b.appendChild(g); frag.appendChild(b);
+    }
+    strip.appendChild(frag);
+    function draw(b) {
+      var n = +b.dataset.n, c = b.querySelector('canvas');
+      pv.pdf.getPage(n).then(function (page) {
+        if (my !== token && !pv) return;
+        var base = page.getViewport({ scale: 1 }), dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var vp = page.getViewport({ scale: 56 / base.width * dpr });
+        c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        return page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      }).catch(function () {});
+    }
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting && !en.target.dataset.drawn) { en.target.dataset.drawn = '1'; draw(en.target); observer.unobserve(en.target); }
+        });
+      }, { root: strip, rootMargin: '0px 200px' });
+      strip.querySelectorAll('.sp-thumb').forEach(function (b) { observer.observe(b); });
+    }
+  }
+  function markThumbs(scroll) {
+    if (!strip || strip.hidden || !pv) return;
+    var per = {};
+    pv.items.forEach(function (it) { per[it.n] = (per[it.n] || 0) + 1; });
+    strip.querySelectorAll('.sp-thumb').forEach(function (b) {
+      var n = +b.dataset.n, g = b.querySelector('.sp-badge');
+      b.classList.toggle('current', n === pv.n);
+      if (n === pv.n) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      g.hidden = !per[n]; g.textContent = per[n] || '';
+      if (scroll && n === pv.n) {
+        // keep the current page in view without scrolling the whole window
+        // (a long jump goes straight there: scrolling smoothly past every page would
+        // also render every page on the way)
+        var left = b.offsetLeft - (strip.clientWidth - b.offsetWidth) / 2;
+        strip.scrollTo({ left: left, behavior: Math.abs(left - strip.scrollLeft) > 3 * strip.clientWidth ? 'auto' : 'smooth' });
+      }
+    });
+  }
+
   function show(n) {
     var my = ++token;
     pv.n = n;
-    info.textContent = place.dataset.page.replace('{n}', n).replace('{m}', pv.count);
+    num.value = n; num.max = pv.count;
+    ofTxt.textContent = ofTxt.dataset.tpl.replace('{m}', pv.count);
     prevB.disabled = n <= 1; nextB.disabled = n >= pv.count;
+    markThumbs(true);
     return pv.pdf.getPage(n).then(function (page) {
       if (my !== token) return;
       var base = page.getViewport({ scale: 1 });
@@ -329,7 +405,9 @@
     if (!stage) build();
     stage.querySelectorAll('.sp-item').forEach(function (el) { el.remove(); });
     summary.textContent = '';
-    info.textContent = place.dataset.loading;
+    num.value = ''; ofTxt.textContent = place.dataset.loading;
+    strip.innerHTML = ''; strip.hidden = true;
+    if (observer) { observer.disconnect(); observer = null; }
     Promise.all([loadLib(), file.arrayBuffer()]).then(function (r) {
       return r[0].getDocument({ data: new Uint8Array(r[1]), isEvalSupported: false,
         standardFontDataUrl: '/assets/vendor/pdfjs/standard_fonts/' }).promise;
@@ -341,6 +419,7 @@
       pv = { pdf: pdf, count: pdf.numPages, n: start, dims: {}, items: [{ id: ++seq, n: start, x: xy[0], y: xy[1], s: 1 }], active: null };
       pv.active = pv.items[0].id;
       rows(false);
+      thumbs();
       return show(start);
     }).catch(function () {
       if (my !== token) return;

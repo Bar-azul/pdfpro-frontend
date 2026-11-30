@@ -250,3 +250,12 @@ details p{margin:.8rem 0 0}
 .sp-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;max-width:520px;margin:.6rem auto 0}
 .sp-add{font-weight:600}
 .sp-summary{font-size:.85rem;color:var(--muted)}
+.sp-info{display:inline-flex;align-items:center;gap:.35rem;min-width:0}
+.tool-options .sp-num{width:3.6rem;padding:.25rem .3rem;text-align:center;font-size:.9rem;border-radius:6px;-moz-appearance:textfield}
+.sp-num::-webkit-outer-spin-button,.sp-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.sp-thumbs{display:flex;gap:.55rem;overflow-x:auto;max-width:520px;margin:.7rem auto 0;padding:8px 6px 10px;scrollbar-width:thin}
+.sp-thumb{flex:0 0 auto;width:60px;position:relative;border:2px solid transparent;border-radius:7px;background:white;padding:2px;cursor:pointer;box-shadow:0 1px 3px rgba(13,27,42,.15)}
+.sp-thumb canvas{display:block;width:100%;height:auto;min-height:74px;border-radius:4px;background:#f1efeb}
+.sp-thumb.current{border-color:var(--navy)}
+.sp-tn{display:block;font-size:.72rem;color:var(--muted);text-align:center;margin-top:2px}
+.sp-badge{position:absolute;top:-7px;inset-inline-end:-7px;min-width:18px;height:18px;line-height:18px;padding:0 4px;border-radius:9px;background:var(--red);color:white;font-size:.7rem;font-weight:700;text-align:center}
