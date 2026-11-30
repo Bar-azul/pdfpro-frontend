@@ -1296,12 +1296,18 @@ TOOLS = [
                     "need_draw": "ציירו את החתימה, או עברו להקלדה.",
                     "need_text": "הקלידו את השם לחתימה."}},
             {"name": "placement", "type": "placement",
-             "en": {"label": "Where to sign", "hint": "Tap the page where the signature goes, or drag the box. Use the arrows to switch pages.",
+             "en": {"label": "Where to sign",
+                    "hint": "Tap the page to place the signature, drag it to move it, and pull its corner to resize. To sign on another page too, go to it with the arrows and tap it.",
                     "page": "Page {n} of {m}", "prev": "Previous page", "next": "Next page",
-                    "loading": "Loading the page…", "here": "Signature"},
-             "he": {"label": "איפה לחתום", "hint": "לחצו על המקום בעמוד שבו החתימה תופיע, או גררו את המסגרת. עם החצים עוברים בין העמודים.",
+                    "loading": "Loading the page…", "here": "Signature",
+                    "add": "+ Another signature on this page", "remove": "Remove this signature", "resize": "Drag to resize",
+                    "count_one": "1 signature, on page {pages}", "count_many": "{k} signatures, on pages {pages}"},
+             "he": {"label": "איפה לחתום",
+                    "hint": "לחצו על העמוד כדי למקם את החתימה, גררו כדי להזיז, ומשכו את הפינה כדי לשנות גודל. כדי לחתום גם בעמוד אחר, עברו אליו עם החצים ולחצו עליו.",
                     "page": "עמוד {n} מתוך {m}", "prev": "העמוד הקודם", "next": "העמוד הבא",
-                    "loading": "טוען את העמוד…", "here": "החתימה"}},
+                    "loading": "טוען את העמוד…", "here": "החתימה",
+                    "add": "+ עוד חתימה בעמוד הזה", "remove": "הסרת החתימה", "resize": "גררו כדי לשנות גודל",
+                    "count_one": "חתימה אחת, בעמוד {pages}", "count_many": "{k} חתימות, בעמודים {pages}"}},
             {"name": "page", "type": "select", "default": "-1", "values": ["-1", "1"],
              "en": {"label": "Page", "labels": ["Last page", "First page"]},
              "he": {"label": "עמוד", "labels": ["העמוד האחרון", "העמוד הראשון"]}},
@@ -1329,6 +1335,7 @@ TOOLS = [
             "faqs": [
                 ("Is this a legally binding signature?", "It adds a visible signature, like ink on paper, which is accepted for many everyday documents like forms, rental paperwork and approvals. Some documents require a certified digital signature, so check with whoever asked for it."),
                 ("Can I sign in Hebrew?", "Yes. Hebrew names are written right-to-left, correctly."),
+                ("Can I sign in several places?", "Yes. Go to each page that needs a signature and tap it, or add another signature on the same page. Each one moves and resizes on its own, and they all go into the document in one go."),
                 ("Can I draw my own signature?", "Yes. Draw it in the box with a mouse, a trackpad or your finger on a phone. It's added to the PDF as you drew it, without a frame."),
                 ("Is my drawn signature saved anywhere?", "No. It's sent only with the file you're signing and deleted from the server with it after an hour."),
             ],
@@ -1350,7 +1357,7 @@ TOOLS = [
                 ("זו חתימה דיגיטלית?", "בשפה היומיומית כן: זו חתימה על מסמך בלי נייר. היא לא 'חתימה אלקטרונית מאושרת' (חתימה ירוקה) עם תעודה דיגיטלית, שחלק מהגופים דורשים. ההבדלים מוסברים במדריך על סוגי חתימות."),
                 ("צריך להוריד תוכנה או אפליקציה?", "לא. חותמים ישירות בדפדפן, במחשב או בטלפון, בלי התקנה ובלי הרשמה. מי שרוצה יכול להתקין את האתר כאפליקציה בכרום באנדרואיד, ולשתף אליו PDF ישר מוואטסאפ."),
                 ("איך שולחים מסמך למישהו אחר לחתימה?", "שולחים לו את ה-PDF עם קישור לעמוד הזה. הוא חותם מהטלפון ומחזיר לכם את הקובץ החתום. המדריך לחתימה מרחוק מסביר את התהליך, גם כשיש כמה חותמים."),
-                ("אפשר לחתום בשני מקומות במסמך?", "כן, בשני סבבים: חותמים פעם אחת, מורידים, ומעלים את הקובץ החתום שוב כדי להוסיף חתימה בעמוד אחר או במיקום אחר."),
+                ("אפשר לחתום בכמה מקומות במסמך?", "כן. עוברים לכל עמוד שצריך ולוחצים עליו כדי להוסיף חתימה, או מוסיפים עוד חתימה באותו עמוד. כל חתימה זזה ומשנה גודל בנפרד, וכולן נכנסות למסמך בפעם אחת."),
                 ("אפשר לחתום מהטלפון?", "כן. פותחים את העמוד בדפדפן בטלפון, בוחרים את ה-PDF מהקבצים או מהמייל, ומורידים את הקובץ החתום."),
                 ("זו חתימה מחייבת משפטית?", "הכלי מוסיף חתימה גלויה, כמו חתימה בעט על נייר, שמתקבלת בהרבה מסמכים יומיומיים כמו טפסים, חוזי שכירות ואישורים. יש מסמכים שדורשים חתימה אלקטרונית מאושרת, אז כדאי לבדוק עם מי שביקש את המסמך."),
                 ("אפשר לחתום בעברית?", "כן. שמות בעברית נכתבים מימין לשמאל, בצורה תקינה."),
@@ -2167,7 +2174,9 @@ def option_html(opt: dict, lang: str) -> str:
 </div>"""
     if opt["type"] == "placement":
         # filled by sign.js once a PDF is chosen: the page preview to tap/drag on
-        attrs = "".join(f' data-{k}="{esc(o[k])}"' for k in ("label", "hint", "page", "prev", "next", "loading", "here"))
+        attrs = "".join(f' data-{k.replace("_", "-")}="{esc(o[k])}"'
+                        for k in ("label", "hint", "page", "prev", "next", "loading", "here",
+                                  "add", "remove", "resize", "count_one", "count_many"))
         return f'<div class="sig-place" id="sig-place" hidden{attrs}></div>'
     if opt["type"] == "password":
         mn = f' data-minlength="{opt["minlength"]}"' if opt.get("minlength") else ""

@@ -97,19 +97,22 @@
   }
 
   /* ── Where to sign: the PDF page is shown here (PDF.js, in the browser; the file is
-     not uploaded for this) and the user taps or drags the signature box to the spot.
-     The result goes into the page / position selects, which stay as the fallback when
-     the preview can't load (old browser, password-protected file). Geometry mirrors
-     the server (app/routers/edit.py sign_pdf): box 25% of the page wide, 50pt tall for
-     a drawn signature or 40pt for a typed name, the date 12pt below, kept 10pt inside
-     the page edges (20pt at the bottom). */
+     not uploaded for this). Each signature is a box the user drags, resizes from the
+     corner handle or removes; tapping an empty spot moves the selected box of that page
+     there, or adds one if the page has none, and "add" puts another one on the page.
+     Boxes are sent as `placements` (page, x, y, w, h as page fractions). Geometry
+     mirrors the server (app/routers/edit.py _draw_signature): default box 25% of the
+     page wide and 50pt (drawn) / 40pt (typed) tall, typed name and date scale with the
+     box, 10pt from the edges (20pt for the date at the bottom). The page / position
+     selects stay as the fallback when the preview can't load, and mirror the first box. */
   var place = document.getElementById('sig-place');
   var pageSel = document.getElementById('opt-page');
   var posSel = document.getElementById('opt-position');
   var dateSel = document.getElementById('opt-add_date');
-  var pv = null;   // {pdf, file, n, count, w, h (points), x, y (fractions, top-left)}
-  var lib = null, renderTask = null, token = 0, moved = false;
-  var stage, pcan, sbox, sdate, info, prevB, nextB;
+  var pv = null;   // {pdf, count, n, dims: {page: [w, h] in points}, items: [{id, n, x, y, s}], active}
+  var lib = null, renderTask = null, token = 0, moved = false, seq = 0;
+  var stage, pcan, info, prevB, nextB, addB, summary;
+  var MIN_S = 0.4, MAX_S = 2.6;
 
   function rows(show) {
     [pageSel, posSel].forEach(function (el) { if (el && el.parentNode) el.parentNode.hidden = !show; });
@@ -127,34 +130,78 @@
       for (var i = 0; i < sel.options.length; i++) if (sel.options[i].defaultSelected) sel.selectedIndex = i;
     });
   }
-  function boxH() { return (box.dataset.mode === 'draw' ? 50 : 40) / pv.h; }
-  function clamp() {
-    var bw = 0.25, bh = boxH();
-    pv.x = Math.min(Math.max(pv.x, 10 / pv.w), 1 - bw - 10 / pv.w);
-    pv.y = Math.min(Math.max(pv.y, 10 / pv.h), 1 - bh - 20 / pv.h);
+  function baseH() { return box.dataset.mode === 'draw' ? 50 : 40; }
+  function dims(it) { return pv.dims[it.n] || [612, 792]; }
+  function wF(it) { return 0.25 * it.s; }
+  function hF(it) { return baseH() * it.s / dims(it)[1]; }
+  function clamp(it) {
+    var d = dims(it);
+    it.s = Math.min(Math.max(it.s, MIN_S), MAX_S, (1 - 20 / d[0]) / 0.25, (1 - 30 / d[1]) * d[1] / (baseH() + 20));
+    it.x = Math.min(Math.max(it.x, 10 / d[0]), 1 - wF(it) - 10 / d[0]);
+    it.y = Math.min(Math.max(it.y, 10 / d[1]), 1 - hF(it) - 20 * it.s / d[1]);
   }
-  function sync() {
-    if (!pv || !pv.w) return;
-    clamp();
-    sbox.style.left = (pv.x * 100) + '%'; sbox.style.top = (pv.y * 100) + '%';
-    sbox.style.width = '25%'; sbox.style.height = (boxH() * 100) + '%';
-    sdate.hidden = !dateSel || dateSel.value !== 'true';
-    sdate.style.left = ((pv.x + 6 / pv.w) * 100) + '%';
-    sdate.style.top = ((pv.y + boxH() + 4 / pv.h) * 100) + '%';
-    sdate.style.fontSize = (stage.clientWidth * 8 / pv.w) + 'px';
-    custom(pageSel, String(pv.n));
-    custom(posSel, pv.x.toFixed(4) + '|' + pv.y.toFixed(4));
+  function onPage() { return pv.items.filter(function (it) { return it.n === pv.n; }); }
+  function byId(id) { for (var i = 0; i < pv.items.length; i++) if (pv.items[i].id === id) return pv.items[i]; return null; }
+
+  function ink() {
+    if (box.dataset.mode === 'draw' && strokes.length) return { img: cropped().toDataURL('image/png') };
+    if (box.dataset.mode === 'type' && input.value.trim()) return { text: input.value.trim() };
+    return {};
   }
-  function content() {
-    if (!sbox) return;
-    var drawn = box.dataset.mode === 'draw' && strokes.length;
-    var typed = box.dataset.mode === 'type' && input.value.trim();
-    sbox.classList.toggle('ink', !!drawn);
-    sbox.classList.toggle('typed', !!typed);
-    sbox.style.backgroundImage = drawn ? 'url(' + cropped().toDataURL('image/png') + ')' : '';
-    sbox.textContent = drawn ? '' : (typed ? input.value.trim() : place.dataset.here);
-    sbox.style.fontSize = typed && pv && pv.w ? (stage.clientWidth * 18 / pv.w) + 'px' : '';
-    if (pv) sync();
+  // draw every box of the current page (cheap: a handful of elements)
+  function paintBoxes() {
+    if (!stage) return;
+    stage.querySelectorAll('.sp-item').forEach(function (el) { el.remove(); });
+    if (!pv || !pv.dims[pv.n]) return;
+    var k = ink(), W = stage.clientWidth, d = pv.dims[pv.n], px = W / d[0];
+    var showDate = dateSel && dateSel.value === 'true';
+    var dd = new Date();
+    var today = ('0' + dd.getDate()).slice(-2) + '/' + ('0' + (dd.getMonth() + 1)).slice(-2) + '/' + dd.getFullYear();
+    onPage().forEach(function (it) {
+      clamp(it);
+      var el = document.createElement('div');
+      el.className = 'sp-item' + (it.id === pv.active ? ' active' : '');
+      el.dataset.id = it.id;
+      el.style.left = (it.x * 100) + '%'; el.style.top = (it.y * 100) + '%';
+      el.style.width = (wF(it) * 100) + '%'; el.style.height = (hF(it) * 100) + '%';
+      var b = document.createElement('div');
+      b.className = 'sp-box' + (k.img ? ' ink' : '') + (k.text ? ' typed' : '');
+      b.tabIndex = 0; b.setAttribute('role', 'button'); b.setAttribute('aria-label', place.dataset.label);
+      if (k.img) b.style.backgroundImage = 'url(' + k.img + ')';
+      else { b.textContent = k.text || place.dataset.here; if (k.text) b.style.fontSize = (18 * it.s * px) + 'px'; }
+      el.appendChild(b);
+      if (showDate) {
+        var dt = document.createElement('span'); dt.className = 'sp-date'; dt.textContent = today;
+        dt.style.fontSize = (8 * it.s * px) + 'px'; dt.style.left = (6 * it.s * px) + 'px'; dt.style.top = 'calc(100% + ' + (4 * it.s * px) + 'px)';
+        el.appendChild(dt);
+      }
+      var h = document.createElement('span'); h.className = 'sp-handle'; h.title = place.dataset.resize; el.appendChild(h);
+      if (pv.items.length > 1) {
+        var x = document.createElement('button'); x.type = 'button'; x.className = 'sp-del'; x.textContent = '×';
+        x.setAttribute('aria-label', place.dataset.remove); el.appendChild(x);
+      }
+      stage.appendChild(el);
+    });
+    var pages = [];
+    pv.items.forEach(function (it) { if (pages.indexOf(it.n) < 0) pages.push(it.n); });
+    pages.sort(function (a, b) { return a - b; });
+    summary.textContent = (pv.items.length === 1 ? place.dataset.countOne : place.dataset.countMany)
+      .replace('{k}', pv.items.length).replace('{pages}', pages.join(', '));
+    var first = pv.items[0];
+    custom(pageSel, String(first.n));
+    custom(posSel, first.x.toFixed(4) + '|' + first.y.toFixed(4));
+  }
+  function content() { if (pv) paintBoxes(); }
+
+  function add(n, cx, cy) {
+    var it = { id: ++seq, n: n, x: 0, y: 0, s: 1 };
+    pv.items.push(it); pv.active = it.id;
+    it.x = cx - wF(it) / 2; it.y = cy - hF(it) / 2;
+    return it;
+  }
+  function placed() {
+    if (moved) return; moved = true;
+    if (window.gtag) gtag('event', 'sign_placed', { tool: 'sign-pdf' });
   }
 
   function build() {
@@ -166,44 +213,79 @@
     prevB = document.createElement('button'); prevB.type = 'button'; prevB.textContent = rtl ? '›' : '‹'; prevB.setAttribute('aria-label', place.dataset.prev);
     nextB = document.createElement('button'); nextB.type = 'button'; nextB.textContent = rtl ? '‹' : '›'; nextB.setAttribute('aria-label', place.dataset.next);
     info = document.createElement('span'); info.className = 'sp-info'; info.setAttribute('aria-live', 'polite');
-    // the first button in reading order goes back
     nav.appendChild(prevB); nav.appendChild(info); nav.appendChild(nextB);
     head.appendChild(lbl); head.appendChild(nav);
     var hint = document.createElement('p'); hint.className = 'hint'; hint.textContent = place.dataset.hint;
     stage = document.createElement('div'); stage.className = 'sp-stage';
-    pcan = document.createElement('canvas');
-    sbox = document.createElement('div'); sbox.className = 'sp-box'; sbox.tabIndex = 0;
-    sbox.setAttribute('role', 'slider'); sbox.setAttribute('aria-label', place.dataset.label);
-    sdate = document.createElement('span'); sdate.className = 'sp-date';
-    var d = new Date(); sdate.textContent = ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear();
-    stage.appendChild(pcan); stage.appendChild(sbox); stage.appendChild(sdate);
-    place.appendChild(head); place.appendChild(hint); place.appendChild(stage);
+    pcan = document.createElement('canvas'); stage.appendChild(pcan);
+    var foot = document.createElement('div'); foot.className = 'sp-foot';
+    addB = document.createElement('button'); addB.type = 'button'; addB.className = 'link-btn sp-add'; addB.textContent = place.dataset.add;
+    summary = document.createElement('span'); summary.className = 'sp-summary'; summary.setAttribute('aria-live', 'polite');
+    foot.appendChild(addB); foot.appendChild(summary);
+    place.appendChild(head); place.appendChild(hint); place.appendChild(stage); place.appendChild(foot);
 
     prevB.addEventListener('click', function () { if (pv && pv.n > 1) show(pv.n - 1); });
     nextB.addEventListener('click', function () { if (pv && pv.n < pv.count) show(pv.n + 1); });
+    addB.addEventListener('click', function () {
+      if (!pv || !pv.dims[pv.n]) return;
+      var here = onPage(), last = here[here.length - 1];
+      // next to the last box on this page, or in the middle of the page
+      add(pv.n, last ? last.x + wF(last) / 2 + 0.05 : 0.5, last ? last.y + hF(last) / 2 + 0.08 : 0.5);
+      paintBoxes(); placed();
+    });
 
     function at(e) { var r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
-    function centre(p) { pv.x = p[0] - 0.125; pv.y = p[1] - boxH() / 2; sync(); placed(); }
-    stage.addEventListener('click', function (e) { if (e.target === sbox || !pv || !pv.w) return; centre(at(e)); });
-    var grab = null;
-    sbox.addEventListener('pointerdown', function (e) {
-      e.preventDefault(); sbox.setPointerCapture(e.pointerId);
-      var p = at(e); grab = [p[0] - pv.x, p[1] - pv.y];
+    stage.addEventListener('click', function (e) {
+      if (!pv || !pv.dims[pv.n] || e.target !== pcan) return;
+      var p = at(e), here = onPage();
+      var it = byId(pv.active);
+      if (!it || it.n !== pv.n) it = here[here.length - 1];
+      if (it) { it.x = p[0] - wF(it) / 2; it.y = p[1] - hF(it) / 2; pv.active = it.id; }
+      else add(pv.n, p[0], p[1]);
+      paintBoxes(); placed();
     });
-    sbox.addEventListener('pointermove', function (e) {
-      if (!grab) return; var p = at(e); pv.x = p[0] - grab[0]; pv.y = p[1] - grab[1]; sync();
+    var op = null;   // {it, mode: 'move'|'size', dx, dy, el}
+    stage.addEventListener('pointerdown', function (e) {
+      var el = e.target.closest && e.target.closest('.sp-item');
+      if (!el || e.target.classList.contains('sp-del')) return;
+      var it = byId(+el.dataset.id); if (!it) return;
+      e.preventDefault(); stage.setPointerCapture(e.pointerId);
+      pv.active = it.id;
+      stage.querySelectorAll('.sp-item').forEach(function (x) { x.classList.toggle('active', x === el); });
+      var p = at(e);
+      op = { it: it, mode: e.target.classList.contains('sp-handle') ? 'size' : 'move', dx: p[0] - it.x, dy: p[1] - it.y, el: el };
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (!op) return;
+      var p = at(e), it = op.it;
+      if (op.mode === 'move') { it.x = p[0] - op.dx; it.y = p[1] - op.dy; }
+      else it.s = (p[0] - it.x) / 0.25;
+      clamp(it);
+      if (op.mode === 'move') { op.el.style.left = (it.x * 100) + '%'; op.el.style.top = (it.y * 100) + '%'; }
+      else paintBoxes();
+      if (op.mode === 'size') op.el = stage.querySelector('.sp-item[data-id="' + it.id + '"]');
     });
     ['pointerup', 'pointercancel'].forEach(function (ev) {
-      sbox.addEventListener(ev, function () { if (grab) placed(); grab = null; });
+      stage.addEventListener(ev, function () { if (op) { op = null; paintBoxes(); placed(); } });
     });
-    sbox.addEventListener('keydown', function (e) {
+    stage.addEventListener('click', function (e) {
+      if (!e.target.classList.contains('sp-del')) return;
+      var el = e.target.closest('.sp-item'); if (!el || pv.items.length < 2) return;
+      pv.items = pv.items.filter(function (it) { return it.id !== +el.dataset.id; });
+      pv.active = null; paintBoxes();
+    });
+    stage.addEventListener('keydown', function (e) {
+      var el = e.target.closest && e.target.closest('.sp-item'); if (!el) return;
+      var it = byId(+el.dataset.id); if (!it) return;
       var k = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, -0.01], ArrowDown: [0, 0.01] }[e.key];
-      if (!k || !pv) return; e.preventDefault(); pv.x += k[0]; pv.y += k[1]; sync(); placed();
+      if (k) { it.x += k[0]; it.y += k[1]; }
+      else if (e.key === '+' || e.key === '=') it.s *= 1.1;
+      else if (e.key === '-') it.s /= 1.1;
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && pv.items.length > 1) pv.items = pv.items.filter(function (x) { return x !== it; });
+      else return;
+      e.preventDefault(); pv.active = it.id; paintBoxes(); placed();
+      var again = stage.querySelector('.sp-item[data-id="' + it.id + '"] .sp-box'); if (again) again.focus();
     });
-  }
-  function placed() {
-    if (moved) return; moved = true;
-    if (window.gtag) gtag('event', 'sign_placed', { tool: 'sign-pdf' });
   }
 
   function show(n) {
@@ -214,14 +296,14 @@
     return pv.pdf.getPage(n).then(function (page) {
       if (my !== token) return;
       var base = page.getViewport({ scale: 1 });
-      pv.w = base.width; pv.h = base.height;
+      pv.dims[n] = [base.width, base.height];
       var cssW = stage.clientWidth || 320, dpr = Math.min(window.devicePixelRatio || 1, 2);
       var vp = page.getViewport({ scale: cssW / base.width * dpr });
       pcan.width = Math.round(vp.width); pcan.height = Math.round(vp.height);
       stage.style.aspectRatio = base.width + ' / ' + base.height;
       if (renderTask) { try { renderTask.cancel(); } catch (e) {} }
       renderTask = page.render({ canvasContext: pcan.getContext('2d'), viewport: vp });
-      content();
+      paintBoxes();
       return renderTask.promise.catch(function () {});
     });
   }
@@ -245,6 +327,8 @@
     if (!file || !/\.pdf$/i.test(file.name)) { place.hidden = true; rows(true); resetSelects(); return; }
     place.hidden = false;
     if (!stage) build();
+    stage.querySelectorAll('.sp-item').forEach(function (el) { el.remove(); });
+    summary.textContent = '';
     info.textContent = place.dataset.loading;
     Promise.all([loadLib(), file.arrayBuffer()]).then(function (r) {
       return r[0].getDocument({ data: new Uint8Array(r[1]), isEvalSupported: false,
@@ -252,10 +336,12 @@
     }).then(function (pdf) {
       if (my !== token) return;
       var start = pageSel ? parseInt(pageSel.value, 10) : -1;
+      start = start === -1 || !(start >= 1) ? pdf.numPages : Math.min(start, pdf.numPages);
       var xy = (posSel ? posSel.value : '0.7|0.85').split('|').map(parseFloat);
-      pv = { pdf: pdf, file: file, n: 1, count: pdf.numPages, w: 0, h: 0, x: xy[0], y: xy[1] };
+      pv = { pdf: pdf, count: pdf.numPages, n: start, dims: {}, items: [{ id: ++seq, n: start, x: xy[0], y: xy[1], s: 1 }], active: null };
+      pv.active = pv.items[0].id;
       rows(false);
-      return show(start === -1 || !(start >= 1) ? pdf.numPages : Math.min(start, pdf.numPages));
+      return show(start);
     }).catch(function () {
       if (my !== token) return;
       pv = null; place.hidden = true; rows(true); resetSelects();
@@ -264,13 +350,13 @@
 
   if (place) {
     var lastFile = null;
-    // the pad, the typed name and the date option all change what the box shows
+    // the pad, the typed name and the date option all change what the boxes show
     canvas.addEventListener('pointerup', content);
     document.getElementById('sig-clear').addEventListener('click', content);
     box.querySelectorAll('.sig-tabs button').forEach(function (b) { b.addEventListener('click', content); });
     input.addEventListener('input', content);
-    if (dateSel) dateSel.addEventListener('change', function () { if (pv) sync(); });
-    window.addEventListener('resize', function () { if (pv && pv.w) show(pv.n); });
+    if (dateSel) dateSel.addEventListener('change', content);
+    window.addEventListener('resize', function () { if (pv && pv.dims[pv.n]) show(pv.n); });
   }
 
   window.TOOL_HOOKS = {
@@ -281,6 +367,13 @@
     },
     append: function (fd) {
       if (box.dataset.mode === 'draw') fd.append('signature_image', toBlob(), 'signature.png');
+      if (pv && pv.items.length) {
+        fd.append('placements', JSON.stringify(pv.items.map(function (it) {
+          clamp(it);
+          return { page: it.n, x: +it.x.toFixed(4), y: +it.y.toFixed(4), w: +wF(it).toFixed(4), h: +hF(it).toFixed(4) };
+        })));
+        if (window.gtag) gtag('event', 'sign_boxes', { tool: 'sign-pdf', count: pv.items.length });
+      }
     },
     files: function (list) {
       if (!place) return;
