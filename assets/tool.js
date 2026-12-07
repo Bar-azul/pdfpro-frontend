@@ -46,18 +46,61 @@
     status.className = 'tool-status' + (kind ? ' ' + kind : '');
   }
 
+  // ── File list. Tools that take several files (merge, images to PDF) show cards with
+  // a thumbnail that can be dragged, or moved with the arrows, to set the order.
+  var thumbUrls = new WeakMap();
+  function isImage(f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name); }
+  function thumb(f, holder, meta) {
+    if (isImage(f)) {
+      var u = thumbUrls.get(f);
+      if (!u) { u = URL.createObjectURL(f); thumbUrls.set(f, u); }
+      var img = document.createElement('img'); img.src = u; img.alt = ''; holder.appendChild(img);
+    } else if (/\.pdf$/i.test(f.name) && window.PDFThumbs) {
+      window.PDFThumbs.cover(f, 64).then(function (c) {
+        var img = document.createElement('img'); img.src = c.url; img.alt = ''; holder.appendChild(img);
+        if (meta) meta.textContent += ' · ' + t.pages_n.replace('{n}', c.pages);
+      }).catch(function () {});
+    }
+  }
+  function move(from, to) {
+    if (to < 0 || to >= files.length || from === to) return;
+    var f = files.splice(from, 1)[0]; files.splice(to, 0, f);
+    track('files_reordered', {});
+    render();
+  }
   function render() {
     list.innerHTML = '';
+    var cards = cfg.multi && cfg.reorder;
+    list.classList.toggle('cards', !!cards);
     files.forEach(function (f, i) {
       var li = document.createElement('li');
+      if (cards) {
+        li.dataset.i = i;
+        var grip = document.createElement('span'); grip.className = 'fgrip'; grip.textContent = '⠿';
+        grip.title = t.drag; grip.setAttribute('aria-hidden', 'true');
+        var pos = document.createElement('span'); pos.className = 'fpos'; pos.textContent = i + 1;
+        var th = document.createElement('span'); th.className = 'fthumb';
+        li.appendChild(grip); li.appendChild(pos); li.appendChild(th);
+      }
+      var info = document.createElement('span'); info.className = 'finfo';
       var name = document.createElement('span'); name.className = 'fname'; name.textContent = f.name;
       var size = document.createElement('span'); size.className = 'fsize'; size.textContent = fmtSize(f.size);
-      li.appendChild(name); li.appendChild(size);
-      if (cfg.multi && i > 0) {
-        var up = document.createElement('button'); up.type = 'button'; up.textContent = t.move_up;
-        up.setAttribute('aria-label', t.move_up + ': ' + f.name);
-        up.onclick = function () { var x = files[i - 1]; files[i - 1] = files[i]; files[i] = x; render(); };
-        li.appendChild(up);
+      info.appendChild(name); info.appendChild(size);
+      li.appendChild(info);
+      if (cards) {
+        thumb(f, li.querySelector('.fthumb'), size);
+        var up = document.createElement('button'); up.type = 'button'; up.className = 'fmove'; up.textContent = '↑';
+        up.disabled = i === 0; up.setAttribute('aria-label', t.move_up + ': ' + f.name);
+        up.onclick = function () { move(i, i - 1); };
+        var down = document.createElement('button'); down.type = 'button'; down.className = 'fmove'; down.textContent = '↓';
+        down.disabled = i === files.length - 1; down.setAttribute('aria-label', t.move_down + ': ' + f.name);
+        down.onclick = function () { move(i, i + 1); };
+        li.appendChild(up); li.appendChild(down);
+      } else if (cfg.multi && i > 0) {
+        var up1 = document.createElement('button'); up1.type = 'button'; up1.textContent = t.move_up;
+        up1.setAttribute('aria-label', t.move_up + ': ' + f.name);
+        up1.onclick = function () { move(i, i - 1); };
+        li.appendChild(up1);
       }
       var rm = document.createElement('button'); rm.type = 'button'; rm.textContent = t.remove;
       rm.setAttribute('aria-label', t.remove + ': ' + f.name);
@@ -65,12 +108,56 @@
       li.appendChild(rm);
       list.appendChild(li);
     });
+    if (cards) {
+      var hint = $('tool-order-hint');
+      if (!hint) {
+        hint = document.createElement('p'); hint.id = 'tool-order-hint'; hint.className = 'hint';
+        hint.textContent = t.order_hint; list.parentNode.insertBefore(hint, list);
+      }
+      hint.hidden = files.length < 2;
+    }
     if (window.TOOL_HOOKS && window.TOOL_HOOKS.files) window.TOOL_HOOKS.files(files);
+    document.dispatchEvent(new CustomEvent('pdfpro:files', { detail: files.slice() }));
     var need = cfg.minFiles || 1;
     runBtn.disabled = busy || files.length < need;
     if (!busy && files.length > 0 && files.length < need) setStatus(t.need_more);
     else if (!busy && !status.classList.contains('error')) setStatus('');
   }
+
+  // drag a card by its grip (mouse or finger); the list reorders live, the files
+  // array is updated on release
+  (function () {
+    var drag = null;
+    list.addEventListener('pointerdown', function (e) {
+      var grip = e.target.closest && e.target.closest('.fgrip');
+      if (!grip || busy) return;
+      var li = grip.closest('li');
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      drag = { li: li, grip: grip };
+      li.classList.add('dragging');
+    });
+    list.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var items = Array.prototype.filter.call(list.children, function (x) { return x !== drag.li; });
+      var before = null;
+      for (var k = 0; k < items.length; k++) {
+        var r = items[k].getBoundingClientRect();
+        if (e.clientY < r.top + r.height / 2) { before = items[k]; break; }
+      }
+      if (before !== drag.li.nextSibling) list.insertBefore(drag.li, before);
+    });
+    function end() {
+      if (!drag) return;
+      var order = Array.prototype.map.call(list.children, function (x) { return +x.dataset.i; });
+      drag.li.classList.remove('dragging'); drag = null;
+      var changed = order.some(function (v, k) { return v !== k; });
+      if (changed) { files = order.map(function (k) { return files[k]; }); track('files_reordered', {}); }
+      render();
+    }
+    list.addEventListener('pointerup', end);
+    list.addEventListener('pointercancel', end);
+  })();
 
   function addFiles(fileList) {
     setStatus('');
