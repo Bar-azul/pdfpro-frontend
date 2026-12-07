@@ -150,6 +150,11 @@
       items.forEach(function (it) { downloads.appendChild(downloadButton(it.download_url, it.filename)); });
     } else if (data.download_url) {
       downloads.appendChild(downloadButton(data.download_url, data.filename || 'result'));
+      if (data.redacted_count !== undefined) {
+        var rn = document.createElement('p'); rn.className = 'tool-note';
+        rn.textContent = t.redacted_n.replace('{n}', data.redacted_count);
+        downloads.appendChild(rn);
+      }
       if (data.saved_percentage !== undefined) {
         var n = document.createElement('p'); n.className = 'tool-note';
         n.textContent = data.saved_percentage > 0
