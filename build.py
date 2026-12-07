@@ -53,7 +53,9 @@ UI = {
         "supports": "Accepted: {accept}. Up to {max} MB.",
         "privacy_line": "Files are processed on our server and deleted automatically after one hour.",
         "js": {
-            "remove": "Remove", "move_up": "Move up",
+            "remove": "Remove", "move_up": "Move up", "move_down": "Move down",
+            "drag": "Drag to reorder", "pages_n": "{n} pages",
+            "order_hint": "This is the order in the final file. Drag a file by its handle, or use the arrows, to change it.",
             "need_more": "Add at least one more file.",
             "bad_type": "{name} isn't a supported file type.",
             "too_big": "{name} is larger than {max} MB.",
@@ -130,7 +132,9 @@ UI = {
         "supports": "סוגי קבצים: {accept}. עד {max}MB.",
         "privacy_line": "הקבצים מעובדים בשרת שלנו ונמחקים אוטומטית אחרי שעה.",
         "js": {
-            "remove": "הסר", "move_up": "הזז למעלה",
+            "remove": "הסר", "move_up": "הזז למעלה", "move_down": "הזז למטה",
+            "drag": "גררו כדי לשנות את הסדר", "pages_n": "{n} עמודים",
+            "order_hint": "זה הסדר בקובץ הסופי. גררו קובץ מהידית, או השתמשו בחצים, כדי לשנות אותו.",
             "need_more": "הוסיפו לפחות קובץ אחד נוסף.",
             "bad_type": "סוג הקובץ {name} לא נתמך.",
             "too_big": "הקובץ {name} גדול מ-{max}MB.",
@@ -348,7 +352,7 @@ TOOLS = [
         },
     },
     {
-        "slug": "merge-pdf", "limit": 15,
+        "slug": "merge-pdf", "reorder": True, "limit": 15,
         "api": {"endpoint": "/api/organize/merge", "field": "files", "multi": True, "minFiles": 2, "accept": ".pdf", "result": "file"},
         "options": [],
         "en": {
@@ -396,10 +400,19 @@ TOOLS = [
         "slug": "split-pdf", "limit": 15,
         "api": {"endpoint": "/api/organize/split", "field": "file", "multi": False, "accept": ".pdf", "result": "parts"},
         "options": [
-            {"name": "mode", "type": "hidden", "default": "ranges"},
-            {"name": "ranges", "type": "text", "default": "1-3",
-             "en": {"label": "Page ranges", "hint": "Separate ranges with commas, e.g. 1-3,4-6 or just 5 for a single page."},
-             "he": {"label": "טווחי עמודים", "hint": "מפרידים בפסיקים, לדוגמה 1-3,4-6 או רק 5 לעמוד בודד."}},
+            {"name": "mode", "type": "select", "default": "ranges", "values": ["ranges", "pages"],
+             "en": {"label": "Output", "labels": ["Each run of pages as a separate file", "All selected pages in one file"]},
+             "he": {"label": "מה לקבל", "labels": ["כל רצף עמודים בקובץ נפרד", "כל העמודים שסימנתי בקובץ אחד"]}},
+            {"name": "pagegrid", "type": "pagegrid", "cfg": {"target": "ranges", "format": "ranges", "split": True},
+             "en": {"hint": "Tap the pages you want. Pages next to each other form one run, e.g. 1-3. Shift-click selects a run on a computer.",
+                    "none": "No pages selected yet."},
+             "he": {"hint": "לחצו על העמודים שאתם רוצים. עמודים צמודים יוצרים רצף אחד, למשל 1-3. במחשב, Shift ולחיצה מסמנים רצף.",
+                    "none": "עוד לא נבחרו עמודים."}},
+            {"name": "ranges", "type": "text", "default": "",
+             "en": {"label": "Page ranges", "placeholder": "e.g. 1-3,5", "hint": "Filled in as you tap pages above. You can also type ranges, e.g. 1-3,4-6 or just 5.",
+                    "required": "Choose the pages you want: tap them above or type them, e.g. 1-3."},
+             "he": {"label": "טווחי עמודים", "placeholder": "לדוגמה 1-3,5", "hint": "מתמלא כשלוחצים על העמודים למעלה. אפשר גם להקליד טווחים, לדוגמה 1-3,4-6 או רק 5.",
+                    "required": "בחרו את העמודים שאתם רוצים: לחצו עליהם למעלה או הקלידו, לדוגמה 1-3."}},
         ],
         "en": {
             "name": "Split PDF",
@@ -508,6 +521,10 @@ TOOLS = [
              "values": ["true", "false"],
              "en": {"label": "Keep original layout", "labels": ["Yes", "No, plain text"]},
              "he": {"label": "שמירת הפריסה המקורית", "labels": ["כן", "לא, טקסט רגיל"]}},
+                    {"name": "pages", "type": "hidden", "default": ""},
+            {"name": "pagegrid", "type": "pagegrid", "cfg": {"target": "pages", "format": "list"},
+             "en": {"hint": "Optional: tap pages to translate only those, handy for a long document. Leave all unselected to translate everything.", "none": "No pages selected: the whole document is translated."},
+             "he": {"hint": "לא חובה: לחצו על עמודים כדי לתרגם רק אותם, שימושי במסמך ארוך. בלי סימון, כל המסמך מתורגם.", "none": "לא נבחרו עמודים: כל המסמך יתורגם."}},
         ],
         "en": {
             "name": "Translate PDF",
@@ -563,6 +580,10 @@ TOOLS = [
              "values": ["true", "false"],
              "en": {"label": "Keep original layout", "labels": ["Yes", "No, plain text"]},
              "he": {"label": "שמירת הפריסה המקורית", "labels": ["כן", "לא, טקסט רגיל"]}},
+                    {"name": "pages", "type": "hidden", "default": ""},
+            {"name": "pagegrid", "type": "pagegrid", "cfg": {"target": "pages", "format": "list"},
+             "en": {"hint": "Optional: tap pages to translate only those, handy for a long document. Leave all unselected to translate everything.", "none": "No pages selected: the whole document is translated."},
+             "he": {"hint": "לא חובה: לחצו על עמודים כדי לתרגם רק אותם, שימושי במסמך ארוך. בלי סימון, כל המסמך מתורגם.", "none": "לא נבחרו עמודים: כל המסמך יתורגם."}},
         ],
         "en": {
             "name": "English to Hebrew document translation",
@@ -618,6 +639,10 @@ TOOLS = [
              "values": ["true", "false"],
              "en": {"label": "Keep original layout", "labels": ["Yes", "No, plain text"]},
              "he": {"label": "שמירת הפריסה המקורית", "labels": ["כן", "לא, טקסט רגיל"]}},
+                    {"name": "pages", "type": "hidden", "default": ""},
+            {"name": "pagegrid", "type": "pagegrid", "cfg": {"target": "pages", "format": "list"},
+             "en": {"hint": "Optional: tap pages to translate only those, handy for a long document. Leave all unselected to translate everything.", "none": "No pages selected: the whole document is translated."},
+             "he": {"hint": "לא חובה: לחצו על עמודים כדי לתרגם רק אותם, שימושי במסמך ארוך. בלי סימון, כל המסמך מתורגם.", "none": "לא נבחרו עמודים: כל המסמך יתורגם."}},
         ],
         "en": {
             "name": "Hebrew to English document translation",
@@ -935,7 +960,7 @@ TOOLS = [
         },
     },
     {
-        "slug": "jpg-to-pdf", "limit": 20,
+        "slug": "jpg-to-pdf", "reorder": True, "limit": 20,
         "api": {"endpoint": "/api/convert/images-to-pdf", "field": "files", "multi": True, "accept": ".jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff", "result": "file"},
         "options": [
             {"name": "page_size", "type": "select", "default": "A4", "values": ["A4", "fit", "Letter"],
@@ -1132,6 +1157,9 @@ TOOLS = [
             {"name": "angle", "type": "select", "default": "90", "values": ["90", "180", "270"],
              "en": {"label": "Rotate", "labels": ["90° clockwise", "180° (upside down)", "90° counter-clockwise"]},
              "he": {"label": "סיבוב", "labels": ["90° עם כיוון השעון", "180° (הפוך)", "90° נגד כיוון השעון"]}},
+            {"name": "pagegrid", "type": "pagegrid", "cfg": {"target": "pages", "format": "list", "rotate": True},
+             "en": {"hint": "Tap the pages to rotate. The previews show the result.", "none": "No pages selected: all pages will be rotated."},
+             "he": {"hint": "לחצו על העמודים שצריך לסובב. התצוגה מראה איך הם ייראו.", "none": "לא נבחרו עמודים: כל העמודים יסובבו."}},
             {"name": "pages", "type": "text", "default": "",
              "en": {"label": "Pages (optional)", "placeholder": "All pages", "hint": "Leave empty for all pages, or list pages like 1,3,5."},
              "he": {"label": "עמודים (לא חובה)", "placeholder": "כל העמודים", "hint": "השאירו ריק לכל העמודים, או כתבו עמודים כמו 1,3,5."}},
@@ -1186,6 +1214,10 @@ TOOLS = [
             {"name": "opacity", "type": "select", "default": "0.25", "values": ["0.15", "0.25", "0.4"],
              "en": {"label": "Strength", "labels": ["Light", "Medium", "Strong"]},
              "he": {"label": "עוצמה", "labels": ["עדינה", "בינונית", "חזקה"]}},
+                    {"name": "pages", "type": "hidden", "default": ""},
+            {"name": "pagegrid", "type": "pagegrid", "cfg": {"target": "pages", "format": "list"},
+             "en": {"hint": "Tap the pages to mark. Leave all unselected to mark every page.", "none": "No pages selected: every page gets the watermark."},
+             "he": {"hint": "לחצו על העמודים שיקבלו סימן מים. בלי סימון, כל העמודים יסומנו.", "none": "לא נבחרו עמודים: כל העמודים יקבלו סימן מים."}},
         ],
         "en": {
             "name": "Watermark PDF",
@@ -1380,6 +1412,10 @@ TOOLS = [
             {"name": "texts", "type": "text", "default": "", "dir": "auto",
              "en": {"label": "Text to hide", "placeholder": "e.g. 123456782, Dana Levi", "hint": "Separate several items with commas. Every occurrence in the file is blacked out.", "required": "Enter the text you want to hide."},
              "he": {"label": "טקסט להסתרה", "placeholder": "לדוגמה: 123456782, דנה לוי", "hint": "מפרידים כמה פריטים בפסיקים. כל מופע בקובץ מושחר.", "required": "הקלידו את הטקסט שרוצים להסתיר."}},
+                    {"name": "pages", "type": "hidden", "default": ""},
+            {"name": "pagegrid", "type": "pagegrid", "cfg": {"target": "pages", "format": "list"},
+             "en": {"hint": "Optional: tap pages to search only those. Leave all unselected to search the whole file.", "none": "No pages selected: the whole file is searched."},
+             "he": {"hint": "לא חובה: לחצו על עמודים כדי לחפש רק בהם. בלי סימון, מחפשים בכל הקובץ.", "none": "לא נבחרו עמודים: מחפשים בכל הקובץ."}},
         ],
         "en": {
             "name": "Redact PDF",
@@ -2150,6 +2186,14 @@ def page(*, lang: str, slug: str, title: str, desc: str, body: str, active: str 
 # ════════════════════════════════════════════════════════════════════════════
 # PAGE BUILDERS
 # ════════════════════════════════════════════════════════════════════════════
+PAGEGRID_UI = {
+    "en": {"label": "Pages", "all": "Select all", "clear": "Clear", "page": "Page {n}",
+           "loading": "Loading pages…", "summary": "{k} pages selected: {list}", "summary1": "1 page selected: {list}"},
+    "he": {"label": "עמודים", "all": "סמן הכול", "clear": "נקה", "page": "עמוד {n}",
+           "loading": "טוען את העמודים…", "summary": "נבחרו {k} עמודים: {list}", "summary1": "נבחר עמוד אחד: {list}"},
+}
+
+
 def option_html(opt: dict, lang: str) -> str:
     name = opt["name"]
     default = opt.get("default", "")
@@ -2178,6 +2222,11 @@ def option_html(opt: dict, lang: str) -> str:
     <input id="{fid}" name="{name}" type="text" dir="auto" autocomplete="name" placeholder="{esc(o['placeholder'])}" disabled>
   </div>
 </div>"""
+    if opt["type"] == "pagegrid":
+        # filled by pagegrid.js once a PDF is chosen: tap the pages to work on
+        strings = {**PAGEGRID_UI[lang], **o}
+        attrs = "".join(f' data-{k}="{esc(strings[k])}"' for k in ("label", "hint", "none", "summary", "summary1", "all", "clear", "page", "loading"))
+        return f'<div class="pgg-host" id="page-grid" hidden data-cfg="{esc(json.dumps(opt["cfg"]))}"{attrs}></div>'
     if opt["type"] == "placement":
         # filled by sign.js once a PDF is chosen: the page preview to tap/drag on
         attrs = "".join(f' data-{k.replace("_", "-")}="{esc(o[k])}"'
@@ -2282,7 +2331,7 @@ def build_tool(tool: dict, lang: str) -> str:
 
     js_cfg = {"slug": slug, "name": d["name"], "endpoint": api["endpoint"], "field": api["field"], "multi": api["multi"],
               "minFiles": api.get("minFiles", 1), "accept": api["accept"], "result": api["result"],
-              "maxMB": MAX_MB, "t": u["js"], "errors": d.get("errors", {}),
+              "maxMB": MAX_MB, "t": u["js"], "errors": d.get("errors", {}), "reorder": bool(tool.get("reorder")),
               "timeoutSec": tool.get("timeout", 180), "lang": lang,
               "waitlist": WAITLIST_FORM if WAITLIST_FORM["action"] else None}
 
@@ -2335,6 +2384,11 @@ def build_tool(tool: dict, lang: str) -> str:
     ]
     extra_js = f'<script src="{asset(tool["script"])}"></script>\n' if tool.get("script") else ""
     extra_js += f'<script src="{asset("shared-files.js")}"></script>\n'
+    has_grid = any(o.get("type") == "pagegrid" for o in tool.get("options", []))
+    if has_grid or tool.get("reorder"):
+        extra_js = f'<script src="{asset("pdfthumbs.js")}"></script>\n' + extra_js
+    if has_grid:
+        extra_js += f'<script src="{asset("pagegrid.js")}"></script>\n'
     scripts = extra_js + (f"<script>window.TOOL={json.dumps(js_cfg, ensure_ascii=False)};</script>\n"
                f'<script src="{asset("tool.js")}"></script>')
     # keyboard: Enter/Space on the dropzone opens the file picker
