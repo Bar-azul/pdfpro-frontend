@@ -2141,6 +2141,7 @@ def page(*, lang: str, slug: str, title: str, desc: str, body: str, active: str 
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="greateststartups-verification" content="ej5ydPhl3YYsQcth_giMQo">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
 <link rel="canonical" href="{canonical}">
