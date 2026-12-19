@@ -1,15 +1,15 @@
 {
  "/": {
-  "hash": "94362bd2588726a0f712af5b3ea4e7f0",
-  "lastmod": "2026-11-17"
+  "hash": "0e6e1d0f0152faf55d329427f5ec78c1",
+  "lastmod": "2026-12-19"
  },
  "/about/": {
-  "hash": "61605e66591c86c5fe2c6cdfa31668ca",
-  "lastmod": "2026-12-08"
+  "hash": "dffcd8f3d67fc07da5a9afe04892b31d",
+  "lastmod": "2026-12-19"
  },
  "/blog/": {
-  "hash": "01770b3e6cecc238edc204077cf8dccd",
-  "lastmod": "2026-12-08"
+  "hash": "295dfcabc29568776b041fcd571be745",
+  "lastmod": "2026-12-19"
  },
  "/blog/bank-statement-to-excel/": {
   "hash": "0e77b16fc4374006ad0d36793ca72789",
@@ -31,9 +31,13 @@
   "hash": "7c63bd63d617712a8bcd9a0640100acb",
   "lastmod": "2026-12-08"
  },
+ "/blog/document-signing-software/": {
+  "hash": "f942c2d2b982ba066fe575230e56e86e",
+  "lastmod": "2026-12-19"
+ },
  "/blog/electronic-signature-pdf/": {
-  "hash": "61a6a9848500f9ed44ac505013bd79c8",
-  "lastmod": "2026-12-08"
+  "hash": "361cde35ca9bb581fb9ed135c406926a",
+  "lastmod": "2026-12-19"
  },
  "/blog/extract-page-from-pdf/": {
   "hash": "b1ba2e84fd84bf0045100804a71dd705",
@@ -48,8 +52,8 @@
   "lastmod": "2026-12-08"
  },
  "/blog/merge-pdf-files/": {
-  "hash": "59fc7dc5f4a2fa0c5203e542ee5bbba0",
-  "lastmod": "2026-12-08"
+  "hash": "cac62f5ee6a12b39b515bf21c7547fc5",
+  "lastmod": "2026-12-19"
  },
  "/blog/pdf-broken-mobile/": {
   "hash": "d75942b65ad1b8c0c61aed743378e2e5",
@@ -88,8 +92,8 @@
   "lastmod": "2026-12-08"
  },
  "/blog/scan-document-with-phone/": {
-  "hash": "304efca800a9de904014fcfadd58c3e8",
-  "lastmod": "2026-12-08"
+  "hash": "3fedbcdf8e0315238714fc404ee8f65a",
+  "lastmod": "2026-12-19"
  },
  "/blog/send-id-copy-safely/": {
   "hash": "a7fa29f4c5cdb49090941d0135b41da2",
@@ -99,17 +103,21 @@
   "hash": "9ef928ed3dc1ffc510482b578b15656a",
   "lastmod": "2026-12-08"
  },
+ "/blog/sign-pdf-form/": {
+  "hash": "9c81af0a3b68664a4a887a859cccc23c",
+  "lastmod": "2026-12-19"
+ },
  "/blog/sign-pdf-on-phone/": {
-  "hash": "e711c3701b6bca43570eb3589e1fb3ad",
-  "lastmod": "2026-12-08"
+  "hash": "da272630f8ed08dfe65010473401af1e",
+  "lastmod": "2026-12-19"
  },
  "/blog/sign-rental-contract-online/": {
-  "hash": "83a8fc9cf57858573bd419db51f49921",
-  "lastmod": "2026-12-08"
+  "hash": "bbb4c1fca415e559828ca4f1d127c393",
+  "lastmod": "2026-12-19"
  },
  "/blog/signature-types-explained/": {
-  "hash": "fa4cbe6026ca0c1ff105d74aa0fce737",
-  "lastmod": "2026-12-08"
+  "hash": "5f57a4730368d2e4e33f3aae8508e470",
+  "lastmod": "2026-12-19"
  },
  "/blog/translate-academic-article/": {
   "hash": "25fc76a859c4132e4fb71b3a2dbe8d41",
@@ -132,28 +140,28 @@
   "lastmod": "2026-12-08"
  },
  "/compress-pdf/": {
-  "hash": "92dc1165a3eb7b6d430c3e8714ef1520",
-  "lastmod": "2026-12-08"
+  "hash": "ede54649905fb50294db25a8648a51bc",
+  "lastmod": "2026-12-19"
  },
  "/contact/": {
   "hash": "8e9d2527c7b6acf6540b329513cb8962",
   "lastmod": "2026-12-08"
  },
  "/create-signature/": {
-  "hash": "d1a932650570aa317666ac7fd8bab9b3",
-  "lastmod": "2026-12-08"
+  "hash": "93d10cb23d21053cac4700c6fb5024f4",
+  "lastmod": "2026-12-19"
  },
  "/he/": {
-  "hash": "90b4274726a7d135925389ff4ae2cf71",
-  "lastmod": "2026-11-17"
+  "hash": "01486d90a9cc028185b2c6f1300ce2e9",
+  "lastmod": "2026-12-19"
  },
  "/he/about/": {
-  "hash": "a35dcd417cf501cdc632cd4331429cad",
-  "lastmod": "2026-12-08"
+  "hash": "09b1dc89605318e0f6cab190f98b7a4d",
+  "lastmod": "2026-12-19"
  },
  "/he/blog/": {
-  "hash": "e9712406eb8cd9a904b9f7b23703a2c8",
-  "lastmod": "2026-12-08"
+  "hash": "250399be21889925cb65553bdb0d65e1",
+  "lastmod": "2026-12-19"
  },
  "/he/blog/bank-statement-to-excel/": {
   "hash": "bd0327cf86ee6cf233a4f320bd946702",
@@ -175,9 +183,13 @@
   "hash": "bc2bd731355a385108d7cdde330e312c",
   "lastmod": "2026-12-08"
  },
+ "/he/blog/document-signing-software/": {
+  "hash": "5e1510e5abd3b3ecda848f0cebcb50e8",
+  "lastmod": "2026-12-19"
+ },
  "/he/blog/electronic-signature-pdf/": {
-  "hash": "90909baf29478a384d093d06f5637d1f",
-  "lastmod": "2026-12-08"
+  "hash": "ca06904e6e4b9af06a87d7f839a84f5c",
+  "lastmod": "2026-12-19"
  },
  "/he/blog/extract-page-from-pdf/": {
   "hash": "110dedc6de4d59ef515c30623e1f13c9",
@@ -192,8 +204,8 @@
   "lastmod": "2026-12-08"
  },
  "/he/blog/merge-pdf-files/": {
-  "hash": "3f3679601ccaf36c1734a2cf16d74146",
-  "lastmod": "2026-12-08"
+  "hash": "b53e3cfc97bbd6be541a44a393e261ac",
+  "lastmod": "2026-12-19"
  },
  "/he/blog/pdf-broken-mobile/": {
   "hash": "964507e756c405456cd35aa811d426e2",
@@ -232,8 +244,8 @@
   "lastmod": "2026-12-08"
  },
  "/he/blog/scan-document-with-phone/": {
-  "hash": "0cfdcf0e5aadbab4da629a8f0054ed07",
-  "lastmod": "2026-12-08"
+  "hash": "a729ce99d0f45a9809db17ef7883057e",
+  "lastmod": "2026-12-19"
  },
  "/he/blog/send-id-copy-safely/": {
   "hash": "54d478c37a9f5c97cc8a4c9ba3b6b78a",
@@ -243,17 +255,21 @@
   "hash": "ac63ce2bdacb2d21ad37b33178f8cb8e",
   "lastmod": "2026-12-08"
  },
+ "/he/blog/sign-pdf-form/": {
+  "hash": "5ac3ef9c6d24bb44dc19092de3ce7e52",
+  "lastmod": "2026-12-19"
+ },
  "/he/blog/sign-pdf-on-phone/": {
-  "hash": "6b5e81bc4a949bb6c68fcb2db3907a67",
-  "lastmod": "2026-12-08"
+  "hash": "3619bd34df0104a65153373452686e03",
+  "lastmod": "2026-12-19"
  },
  "/he/blog/sign-rental-contract-online/": {
-  "hash": "7c1219beab447817f22b62ab3d8b5961",
-  "lastmod": "2026-12-08"
+  "hash": "4e4d1907eece2d08bbf12072c6d2bbbf",
+  "lastmod": "2026-12-19"
  },
  "/he/blog/signature-types-explained/": {
-  "hash": "47ea74fb06bab5e39d9e46b858de437b",
-  "lastmod": "2026-12-08"
+  "hash": "a10ccdb95f35af78ce5a47672831d98a",
+  "lastmod": "2026-12-19"
  },
  "/he/blog/translate-academic-article/": {
   "hash": "1c1bb98c5f547d5b5fb4470cb26a04f6",
@@ -276,16 +292,16 @@
   "lastmod": "2026-12-08"
  },
  "/he/compress-pdf/": {
-  "hash": "29ca609f0a0d98d5ceb9340f57c57807",
-  "lastmod": "2026-12-08"
+  "hash": "f867c81a105ba013b8d4d2171184d8d8",
+  "lastmod": "2026-12-19"
  },
  "/he/contact/": {
   "hash": "266ccc686a70283e82be39ddfa41f195",
   "lastmod": "2026-12-08"
  },
  "/he/create-signature/": {
-  "hash": "b997e7162db5d84048ec82a9f51a658e",
-  "lastmod": "2026-12-08"
+  "hash": "2d39d338157b43e18f67cef26bebb13f",
+  "lastmod": "2026-12-19"
  },
  "/he/help/": {
   "hash": "fd7783ab6352c8c68593aa1290a0e218",
@@ -296,8 +312,8 @@
   "lastmod": "2026-12-08"
  },
  "/he/merge-pdf/": {
-  "hash": "905ff4ad81eda0f43c0568407af92639",
-  "lastmod": "2026-12-08"
+  "hash": "15375533c206dab27c472b4b6e5692fa",
+  "lastmod": "2026-12-19"
  },
  "/he/ocr-pdf/": {
   "hash": "13d9d5ad3c9fce606595857bc2d9b0e1",
@@ -340,8 +356,8 @@
   "lastmod": "2026-12-08"
  },
  "/he/sign-pdf/": {
-  "hash": "32fbf4d66dedad2b88cfd6d490bda3ba",
-  "lastmod": "2026-12-08"
+  "hash": "011baeb67f29337da993e28e18d33280",
+  "lastmod": "2026-12-19"
  },
  "/he/split-pdf/": {
   "hash": "b3eccb789b4c3b3f5b4f959c1367c110",
@@ -396,8 +412,8 @@
   "lastmod": "2026-12-08"
  },
  "/merge-pdf/": {
-  "hash": "b4cb74b75f7efb4faf41d7dcd83f59d8",
-  "lastmod": "2026-12-08"
+  "hash": "c9875f42703aaa7ed45b47fcd6f2f039",
+  "lastmod": "2026-12-19"
  },
  "/ocr-pdf/": {
   "hash": "a72eccad57eb9539d5e05ab3b9643495",
@@ -440,8 +456,8 @@
   "lastmod": "2026-12-08"
  },
  "/sign-pdf/": {
-  "hash": "b8e2871ac8141f8b40b889dea3072950",
-  "lastmod": "2026-12-08"
+  "hash": "61b83ce628a5e467b01d3d6da3b50d58",
+  "lastmod": "2026-12-19"
  },
  "/split-pdf/": {
   "hash": "5045a438eddbe52b13b15c261357cf5f",

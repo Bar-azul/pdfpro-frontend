@@ -287,3 +287,8 @@ details p{margin:.8rem 0 0}
 .file-list .fmove{padding:.2rem .45rem}
 .file-list .fmove:disabled{opacity:.35;cursor:default;border-color:var(--border);color:var(--muted)}
 @media (max-width:480px){.pgg{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}.file-list .fthumb{width:36px;height:46px}}
+/* tables inside guides */
+.prose table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.95rem}
+.prose th,.prose td{border:1px solid var(--border);padding:.5rem .6rem;text-align:start;vertical-align:top}
+.prose th{background:#f3f4f7}
+@media (max-width:480px){.prose table{font-size:.85rem}.prose th,.prose td{padding:.4rem}}
