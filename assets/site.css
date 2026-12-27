@@ -292,3 +292,53 @@ details p{margin:.8rem 0 0}
 .prose th,.prose td{border:1px solid var(--border);padding:.5rem .6rem;text-align:start;vertical-align:top}
 .prose th{background:#f3f4f7}
 @media (max-width:480px){.prose table{font-size:.85rem}.prose th,.prose td{padding:.4rem}}
+/* ── Fill & Sign editor */
+@font-face{font-family:FillSans;src:url(/assets/fonts/fill-heb.woff2) format("woff2");unicode-range:U+0590-05FF,U+200C-2010,U+20AA,U+FB1D-FB4F;font-display:swap}
+@font-face{font-family:FillSans;src:url(/assets/fonts/fill-lat.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2013-2014,U+2018-201E,U+2022,U+2026,U+20AC,U+2122;font-display:swap}
+.fill{margin:.8rem 0;grid-column:1/-1}
+.fl-bar{display:flex;gap:.4rem;flex-wrap:wrap;position:sticky;top:0;z-index:5;background:var(--bg,#fff);padding:.4rem 0}
+.fl-tool{display:inline-flex;align-items:center;gap:.35rem;min-height:44px;padding:0 .85rem;border:1.5px solid var(--border);border-radius:10px;background:#fff;font:inherit;font-weight:600;cursor:pointer;color:var(--navy)}
+.fl-tool[aria-pressed="true"]{border-color:var(--red);background:#fff2f2;color:var(--red)}
+.fl-ic{font-size:1.05rem}
+.fl-hint{margin:.2rem 0 .5rem}
+.fl-note{background:#eef6ff;border:1px solid #cfe3ff;border-radius:8px;padding:.5rem .7rem;font-size:.9rem;margin:.3rem 0 .6rem}
+.fl-nav{display:flex;align-items:center;gap:.5rem;justify-content:center;flex-wrap:wrap}
+.fl-zoom{display:inline-flex;gap:.3rem;margin-inline-start:.6rem}
+.fl-zoom button,.fl-nav>button{min-width:40px;min-height:40px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:1.1rem;cursor:pointer}
+.fl-wrap{overflow:auto;max-width:100%;-webkit-overflow-scrolling:touch;padding:2px}
+.fl-stage{cursor:text;max-width:620px}
+.fl-layer{position:absolute;inset:0}
+.fl-item{position:absolute;box-sizing:border-box;touch-action:none}
+.fl-item.active{outline:1.5px dashed var(--red);outline-offset:2px;z-index:3}
+.fl-input{position:absolute;inset:0;width:100%;height:100%;border:0;background:rgba(255,236,150,.35);padding:0 .15em;margin:0;color:#111;line-height:1.25;outline:none;touch-action:auto}
+.fl-item:not(.active) .fl-input{background:transparent}
+.fl-input::placeholder{color:#b08a00;opacity:.8}
+.fl-grip{position:absolute;top:-1.35rem;inset-inline-start:-2px;font-size:.95rem;line-height:1;padding:.15rem .3rem;background:var(--red);color:#fff;border-radius:6px 6px 0 0;cursor:move;display:none}
+.fl-item.active .fl-grip{display:block}
+.fl-mark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;line-height:1;color:#111;cursor:move;user-select:none}
+.fl-sig img{width:100%;height:100%;object-fit:contain;cursor:move;user-select:none;pointer-events:none}
+.fl-sig{cursor:move}
+.fl-size{position:absolute;width:14px;height:14px;bottom:-7px;inset-inline-end:-7px;background:#fff;border:2px solid var(--red);border-radius:50%;cursor:nwse-resize;display:none}
+.fl-item.active .fl-size{display:block}
+.fl-del{position:absolute;top:-12px;inset-inline-end:-12px;width:24px;height:24px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:15px;line-height:24px;padding:0;cursor:pointer;display:none}
+.fl-item.active .fl-del{display:block}
+.fl-field{position:absolute;box-sizing:border-box;border:1px solid #9cc3f5;background:rgba(214,232,255,.55);color:#111;padding:0 .2em;margin:0;border-radius:2px;font-family:FillSans,Arial,sans-serif;line-height:1.1}
+.fl-field:focus{outline:2px solid #2f6fd6;background:rgba(214,232,255,.85)}
+textarea.fl-field{resize:none;padding-top:.15em}
+.fl-fcheck{accent-color:#111;cursor:pointer}
+.fl-summary{text-align:center;margin:.5rem 0 0;min-height:1.3em}
+.fl-dlg{position:fixed;inset:0;background:rgba(13,27,42,.55);display:flex;align-items:center;justify-content:center;z-index:100;padding:1rem}
+.fl-dlg-card{background:#fff;border-radius:14px;padding:1rem;width:min(520px,100%);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.fl-pad{display:block;width:100%;height:180px;border:1px solid var(--border);border-radius:10px;touch-action:none;cursor:crosshair;background:#fff}
+.fl-drawbox{margin-top:.6rem}
+.fl-typebox input{width:100%;min-height:46px;font-size:16px;margin-top:.6rem}
+.fl-err{color:#c0392b;min-height:1.2em;margin:.4rem 0 0;font-size:.9rem}
+.fl-acts{display:flex;gap:.8rem;align-items:center;justify-content:flex-end;margin-top:.4rem}
+@media (max-width:600px){.fl-tool{padding:0 .6rem}.fl-tl{font-size:.85rem}}
+.fl-acts .cta{margin-top:0;padding:.6rem 1.2rem}
+/* the editor's inputs sit on the page: undo the form styles of .tool-options */
+.tool-options .fill .fl-input{padding:0 .15em;border:0;border-radius:0;width:100%;height:100%;background:rgba(255,236,150,.35);font-size:inherit;line-height:1.25;min-height:0;box-shadow:none}
+.tool-options .fill .fl-item:not(.active) .fl-input{background:transparent}
+.tool-options .fill .fl-field{padding:0 .2em;border:1px solid #9cc3f5;border-radius:2px;background:rgba(214,232,255,.55);min-height:0;box-shadow:none;width:auto}
+.tool-options .fill .fl-fcheck{padding:0;margin:0}
+.tool-options .fill .fl-typebox input,.fl-dlg .fl-typebox input{padding:.6rem .8rem;border:1px solid var(--border);border-radius:8px}

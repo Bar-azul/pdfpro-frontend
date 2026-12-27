@@ -102,6 +102,8 @@ UI = {
                 "too_many_files": "You can merge up to 20 files at a time.",
                 "scan_too_long": "This is a scanned document longer than 30 pages. Split it into shorter parts and convert each one.",
                 "redact_not_found": "None of the words or numbers you entered appear in this PDF, so nothing was blacked out. Check the spelling and enter them exactly as they're written in the document.",
+                "fill_empty": "Nothing was filled in yet. Type in the form's fields, or tap the page to add text, then try again.",
+                "fill_no_signature": "Add your signature first: tap Signature in the toolbar.",
                 "redact_no_text": "This PDF looks like a scan: it has no searchable text, so nothing was blacked out. Run it through OCR first, then redact the OCR result.",
                 "split_bad_range": "Check the page ranges. Use numbers like 1-3, 5, 8-10.",
                 "split_out_of_range": "One of the pages you entered doesn't exist in this PDF.",
@@ -181,6 +183,8 @@ UI = {
                 "too_many_files": "אפשר למזג עד 20 קבצים בכל פעם.",
                 "scan_too_long": "זה מסמך סרוק של יותר מ-30 עמודים. פצלו אותו לחלקים קצרים יותר והמירו כל חלק.",
                 "redact_not_found": "אף אחת מהמילים או מהמספרים שהזנתם לא נמצאה ב-PDF, ולכן שום דבר לא הושחר. בדקו את האיות והזינו אותם בדיוק כמו שהם כתובים במסמך.",
+                "fill_empty": "עוד לא מילאתם כלום. הקלידו בשדות של הטופס, או לחצו על העמוד כדי להוסיף טקסט, ונסו שוב.",
+                "fill_no_signature": "הוסיפו קודם חתימה: לחצו על 'חתימה' בסרגל.",
                 "redact_no_text": "ה-PDF הזה נראה סרוק: אין בו טקסט לחיפוש, ולכן שום דבר לא הושחר. העבירו אותו קודם בזיהוי טקסט (OCR), ואז השחירו את התוצאה.",
                 "split_bad_range": "בדקו את טווחי העמודים. כותבים מספרים כמו 1-3, 5, 8-10.",
                 "split_out_of_range": "אחד העמודים שהזנתם לא קיים ב-PDF הזה.",
@@ -1319,6 +1323,86 @@ TOOLS = [
         },
     },
     {
+        "slug": "fill-pdf", "limit": 20,
+        "api": {"endpoint": "/api/edit/fill", "field": "file", "multi": False, "accept": ".pdf", "result": "file"},
+        "options": [
+            {"name": "fill", "type": "fill",
+             "en": {"label": "Fill in the form", "t-text": "Text", "t-check": "Tick", "t-cross": "Cross", "t-date": "Date", "t-sig": "Signature",
+                    "h-text": "Tap the page where the text goes and type. Drag the dots to move it, pull the corner to make it bigger.",
+                    "h-mark": "Tap a box on the form to mark it. Pull the corner to resize.",
+                    "h-date": "Tap the page to add today's date.",
+                    "h-sig": "Tap the page to place your signature. Drag to move it, pull the corner to resize.",
+                    "fields-found": "This form has {k} fields to fill in. Tap a field and type.",
+                    "placeholder": "Type here", "page": "Page {n} of {m}", "prev": "Previous page", "next": "Next page",
+                    "loading": "Loading the page…", "remove": "Remove", "resize": "Drag to resize", "move": "Drag to move",
+                    "zoom-in": "Zoom in", "zoom-out": "Zoom out",
+                    "count-items": "{k} added", "count-fields": "{k} form fields filled",
+                    "sig-title": "Your signature", "draw": "Draw", "type": "Type", "pad": "Sign here with your mouse or finger",
+                    "clear": "Clear", "name-label": "Your name", "name-ph": "e.g. Dana Levi", "save": "Use this signature", "cancel": "Cancel",
+                    "need-draw": "Draw your signature first.", "need-text": "Type your name first.",
+                    "need-any": "Nothing filled in yet: type in the form, or tap the page to add text."},
+             "he": {"label": "מילוי הטופס", "t-text": "טקסט", "t-check": "וי", "t-cross": "איקס", "t-date": "תאריך", "t-sig": "חתימה",
+                    "h-text": "לחצו על המקום בעמוד שבו צריך לכתוב, והקלידו. גוררים מהנקודות כדי להזיז, ומושכים את הפינה כדי להגדיל.",
+                    "h-mark": "לחצו על תיבה בטופס כדי לסמן אותה. מושכים את הפינה כדי לשנות גודל.",
+                    "h-date": "לחצו על העמוד כדי להוסיף את התאריך של היום.",
+                    "h-sig": "לחצו על העמוד כדי למקם את החתימה. גוררים כדי להזיז, ומושכים את הפינה כדי לשנות גודל.",
+                    "fields-found": "בטופס הזה יש {k} שדות למילוי. לוחצים על שדה ומקלידים.",
+                    "placeholder": "הקלידו כאן", "page": "עמוד {n} מתוך {m}", "prev": "העמוד הקודם", "next": "העמוד הבא",
+                    "loading": "טוען את העמוד…", "remove": "הסרה", "resize": "גררו כדי לשנות גודל", "move": "גררו כדי להזיז",
+                    "zoom-in": "הגדלה", "zoom-out": "הקטנה",
+                    "count-items": "{k} פריטים נוספו", "count-fields": "{k} שדות בטופס מולאו",
+                    "sig-title": "החתימה שלכם", "draw": "ציור", "type": "הקלדה", "pad": "חתמו כאן עם העכבר או עם האצבע",
+                    "clear": "נקה", "name-label": "השם שלכם", "name-ph": "לדוגמה: דנה לוי", "save": "להשתמש בחתימה הזו", "cancel": "ביטול",
+                    "need-draw": "ציירו קודם את החתימה.", "need-text": "הקלידו קודם את השם.",
+                    "need-any": "עוד לא מילאתם כלום: הקלידו בשדות הטופס, או לחצו על העמוד כדי להוסיף טקסט."}},
+        ],
+        "script": "fill.js",
+        "en": {
+            "name": "Fill & Sign PDF",
+            "title": "Fill PDF Form Online Free – Type, Tick and Sign | PDFPro",
+            "desc": "Fill in any PDF form online: type into its fields or anywhere on the page, tick boxes, add the date and your signature. Hebrew and English. Free, no sign-up.",
+            "h1": "Fill in and sign a PDF form",
+            "lead": "Type into the form's fields, or tap anywhere on the page to add text, ticks and the date, then add your signature. Works with scanned forms too, on a computer or a phone.",
+            "run": "Download filled PDF",
+            "steps": [
+                ("Choose the form", "Drop the PDF into the box above. If it has fields to fill in, they show up ready to type in."),
+                ("Fill it in", "Type in the fields, or tap the page to add text, a tick, the date or your signature."),
+                ("Download", "Everything you added is written into the PDF, ready to send."),
+            ],
+            "faqs": [
+                ("My form has no fields to type in. Can I still fill it?", "Yes. Choose Text and tap the empty line: a text box opens right there. This works on scanned forms and printed forms saved as PDF too."),
+                ("Does it work in Hebrew?", "Yes. Hebrew is written right to left in the right font, and numbers and English words inside Hebrew text keep their order."),
+                ("Can I add a signature?", "Yes. Tap Signature, draw it or type your name, and place it on the signature line. You can put it on several pages."),
+                ("Will the person I send it to be able to change what I typed?", "Text you typed into the form's fields is written onto the page, so it looks the same in every viewer and isn't easy to change by accident. Tick boxes stay as form checkboxes."),
+                ("Can I fill a form on my phone?", "Yes. Open this page in your phone's browser and pick the PDF from your files or email. Use the + button to zoom in on small fields."),
+                ("Is my form saved anywhere?", "The file is sent only to fill it in, and deleted from the server after an hour. Nothing is kept."),
+            ],
+            "related": ["sign-pdf", "create-signature", "compress-pdf", "merge-pdf"],
+        },
+        "he": {
+            "name": "מילוי וחתימה על PDF",
+            "title": "מילוי טופס PDF אונליין בחינם – הקלדה, סימון וחתימה | PDFPro",
+            "desc": "ממלאים כל טופס PDF אונליין: מקלידים בשדות או בכל מקום בעמוד, מסמנים V, מוסיפים תאריך וחתימה. בעברית ובאנגלית, בחינם ובלי הרשמה.",
+            "h1": "מילוי וחתימה על טופס PDF",
+            "lead": "מקלידים בשדות של הטופס, או לוחצים בכל מקום בעמוד כדי להוסיף טקסט, סימון V ותאריך, ובסוף מוסיפים חתימה. עובד גם על טפסים סרוקים, במחשב ובטלפון.",
+            "run": "הורד את הטופס המלא",
+            "steps": [
+                ("בוחרים את הטופס", "גוררים את ה-PDF לתיבה למעלה. אם יש בו שדות למילוי, הם מופיעים מוכנים להקלדה."),
+                ("ממלאים", "מקלידים בשדות, או לוחצים על העמוד כדי להוסיף טקסט, סימון, תאריך או חתימה."),
+                ("מורידים", "כל מה שהוספתם נכתב לתוך ה-PDF, מוכן לשליחה."),
+            ],
+            "faqs": [
+                ("בטופס שלי אין שדות להקלדה. אפשר למלא אותו?", "כן. בוחרים 'טקסט' ולוחצים על השורה הריקה, ונפתחת תיבת טקסט בדיוק שם. זה עובד גם על טפסים סרוקים ועל טפסים מודפסים ששמורים כ-PDF."),
+                ("זה עובד בעברית?", "כן. העברית נכתבת מימין לשמאל ובגופן מתאים, ומספרים ומילים באנגלית בתוך טקסט עברי נשארים בסדר הנכון."),
+                ("אפשר להוסיף חתימה?", "כן. לוחצים על 'חתימה', מציירים או מקלידים שם, וממקמים על שורת החתימה. אפשר לחתום בכמה עמודים."),
+                ("מי שיקבל את הטופס יוכל לשנות את מה שכתבתי?", "מה שהקלדתם בשדות הטופס נכתב על העמוד עצמו, כך שהוא נראה אותו דבר בכל תוכנה ולא משתנה בטעות. תיבות הסימון נשארות תיבות סימון של הטופס."),
+                ("אפשר למלא טופס מהטלפון?", "כן. פותחים את העמוד בדפדפן בטלפון ובוחרים את ה-PDF מהקבצים או מהמייל. כפתור ה-+ מגדיל את העמוד כדי שיהיה נוח למלא שדות קטנים."),
+                ("הטופס נשמר אצלכם?", "הקובץ נשלח רק כדי למלא אותו, ונמחק מהשרת אחרי שעה. שום דבר לא נשמר."),
+            ],
+            "related": ["sign-pdf", "create-signature", "compress-pdf", "merge-pdf"],
+        },
+    },
+    {
         "slug": "sign-pdf", "limit": 20,
         "api": {"endpoint": "/api/edit/sign", "field": "file", "multi": False, "accept": ".pdf", "result": "file"},
         "options": [
@@ -1377,7 +1461,7 @@ TOOLS = [
                 ("Can I draw my own signature?", "Yes. Draw it in the box with a mouse, a trackpad or your finger on a phone. It's added to the PDF as you drew it, without a frame."),
                 ("Is my drawn signature saved anywhere?", "No. It's sent only with the file you're signing and deleted from the server with it after an hour."),
             ],
-            "related": ["create-signature", "protect-pdf", "watermark-pdf", "compress-pdf"],
+            "related": ["fill-pdf", "create-signature", "protect-pdf", "compress-pdf"],
         },
         "he": {
             "name": "חתימה על PDF",
@@ -1402,7 +1486,7 @@ TOOLS = [
                 ("אפשר לצייר חתימה משלי?", "כן. מציירים בתיבה עם העכבר, עם משטח המגע או עם האצבע בטלפון. החתימה נכנסת ל-PDF בדיוק כמו שציירתם, בלי מסגרת."),
                 ("החתימה שציירתי נשמרת איפשהו?", "לא. היא נשלחת רק עם הקובץ שאתם חותמים עליו, ונמחקת מהשרת יחד איתו אחרי שעה."),
             ],
-            "related": ["create-signature", "protect-pdf", "watermark-pdf", "compress-pdf"],
+            "related": ["fill-pdf", "create-signature", "protect-pdf", "compress-pdf"],
         },
     },
     {
@@ -1463,13 +1547,13 @@ TOOL_BY_SLUG = {t["slug"]: t for t in TOOLS}
 # ARTICLES — body lives in content/blog/<lang>/<slug>.html
 # ════════════════════════════════════════════════════════════════════════════
 ARTICLES = [
-    {"slug": "sign-pdf-form", "published": "2026-12-19", "tool": "sign-pdf", "also": ["merge-pdf", "compress-pdf"],
+    {"slug": "sign-pdf-form", "published": "2026-12-19", "updated": "2026-12-27", "tool": "fill-pdf", "also": ["sign-pdf", "merge-pdf"],
      "en": {"title": "How to Fill In and Sign a PDF Form Without Printing",
             "desc": "Fill in a PDF form on screen, with or without fillable fields, then sign it in every place it's needed, on a computer or phone. No printing, no scanning, no sign-up.",
-            "tag": "Signing", "cta": "Sign a PDF"},
+            "tag": "Signing", "cta": "Fill & sign a form"},
      "he": {"title": "חתימה דיגיטלית על טפסים: איך ממלאים וחותמים על טופס PDF בלי להדפיס",
             "desc": "ממלאים טופס PDF על המסך, עם שדות או בלי, וחותמים בכל המקומות שצריך, במחשב או בטלפון. בלי להדפיס, בלי לסרוק ובלי הרשמה.",
-            "tag": "חתימה", "cta": "לחתימה על PDF"}},
+            "tag": "חתימה", "cta": "למילוי וחתימה על טופס"}},
     {"slug": "document-signing-software", "published": "2026-12-19", "tool": "sign-pdf", "also": ["create-signature"],
      "en": {"title": "Document Signing Software: Free and Paid Options, and How to Choose",
             "desc": "Do you need software to sign documents? Free options in the browser and on your phone, when a paid signing platform is worth it, and when you need a certified signature.",
@@ -2242,6 +2326,10 @@ def option_html(opt: dict, lang: str) -> str:
         strings = {**PAGEGRID_UI[lang], **o}
         attrs = "".join(f' data-{k}="{esc(strings[k])}"' for k in ("label", "hint", "none", "summary", "summary1", "all", "clear", "page", "loading"))
         return f'<div class="pgg-host" id="page-grid" hidden data-cfg="{esc(json.dumps(opt["cfg"]))}"{attrs}></div>'
+    if opt["type"] == "fill":
+        # filled by fill.js once a PDF is chosen
+        attrs = "".join(f' data-{k}="{esc(v)}"' for k, v in sorted(o.items()))
+        return f'<div class="fill" id="fill" hidden{attrs}></div>'
     if opt["type"] == "placement":
         # filled by sign.js once a PDF is chosen: the page preview to tap/drag on
         attrs = "".join(f' data-{k.replace("_", "-")}="{esc(o[k])}"'

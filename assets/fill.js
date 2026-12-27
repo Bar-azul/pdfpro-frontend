@@ -1,0 +1,509 @@
+/* Fill & Sign PDF editor.
+   The PDF is shown page by page (PDF.js, in the browser). Two kinds of input:
+   - the form's own fields (if it has any) become real inputs on top of the page;
+     only the ones the user changes are sent, as `fields` {name: value}
+   - boxes the user places with the toolbar: text, ✓, ✗, date (a text box), signature.
+     Sent as `items` [{type, page, x, y, w, h, text, size}] in fractions of the page
+     as seen; text size in points. The server (app/routers/edit.py /fill) draws them
+     in the same place, with the same font (assets/fonts/fill-*.woff2 = FillSans).
+   The signature is drawn or typed in a small dialog and sent once as signature_image. */
+(function () {
+  var host = document.getElementById('fill');
+  if (!host) return;
+  var S = host.dataset;
+  var rtl = document.documentElement.dir === 'rtl';
+  var FONT = 'FillSans, "Noto Sans Hebrew", Arial, sans-serif';
+
+  var pv = null;      // {pdf, count, n, dims: {n: [w, h]}, fields: {n: [...]}, items: [], active}
+  var vals = {};      // form field values the user changed
+  var dirty = {};
+  var tool = 'text', seq = 0, token = 0, lib = null, renderTask = null, zoom = 1, lastFile = null;
+  var sigImg = null;  // data URL of the signature, once made
+  var el = {};
+
+  // ── helpers
+  function mk(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function dims(n) { return pv.dims[n] || [612, 792]; }
+  function byId(id) { for (var i = 0; i < pv.items.length; i++) if (pv.items[i].id === id) return pv.items[i]; return null; }
+  function pxPerPt() { return el.stage.clientWidth / dims(pv.n)[0]; }
+  var mctx = document.createElement('canvas').getContext('2d');
+  function textW(text, size) { mctx.font = size + 'px ' + FONT; return mctx.measureText(text || '').width; }
+  function today() {
+    try { return new Intl.DateTimeFormat(rtl ? 'he-IL' : undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date()).replace(/\./g, '/'); }
+    catch (e) { var d = new Date(); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
+  }
+  function track(name, extra) { if (window.gtag) gtag('event', name, Object.assign({ tool: 'fill-pdf' }, extra || {})); }
+
+  // a text box keeps its start edge (right in Hebrew, left in English) where the user tapped
+  function fitText(it) {
+    var d = dims(it.n);
+    var wPt = Math.max(textW(it.text || S.placeholder, it.size) + it.size * 0.6, it.size * 3);
+    var w = Math.min(wPt / d[0], 0.98);
+    if (it.anchor === 'r') it.x = it.ax - w; else it.x = it.ax;
+    it.w = w; it.h = it.size * 1.35 / d[1];
+    clamp(it);
+  }
+  function clamp(it) {
+    it.x = Math.min(Math.max(it.x, 0), 1 - it.w);
+    it.y = Math.min(Math.max(it.y, 0), 1 - it.h);
+    if (it.type === 'text') it.ax = it.anchor === 'r' ? it.x + it.w : it.x;
+  }
+
+  // ── build the editor once
+  function build() {
+    host.innerHTML = '';
+    var bar = mk('div', 'fl-bar'); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', S.label);
+    [['text', 'Aa', S.tText], ['check', '✓', S.tCheck], ['cross', '✗', S.tCross], ['date', '📅', S.tDate], ['sig', '✍', S.tSig]].forEach(function (t) {
+      var b = mk('button', 'fl-tool'); b.type = 'button'; b.dataset.tool = t[0];
+      var i = mk('span', 'fl-ic', t[1]); i.setAttribute('aria-hidden', 'true');
+      b.appendChild(i); b.appendChild(mk('span', 'fl-tl', t[2]));
+      bar.appendChild(b);
+    });
+    el.bar = bar;
+    el.hint = mk('p', 'hint fl-hint');
+    el.fieldsNote = mk('p', 'fl-note'); el.fieldsNote.hidden = true;
+    var nav = mk('div', 'sp-nav fl-nav');
+    el.prev = mk('button', null, rtl ? '›' : '‹'); el.prev.type = 'button'; el.prev.setAttribute('aria-label', S.prev);
+    el.next = mk('button', null, rtl ? '‹' : '›'); el.next.type = 'button'; el.next.setAttribute('aria-label', S.next);
+    el.info = mk('span', 'sp-info');
+    var zoomBox = mk('span', 'fl-zoom');
+    el.zout = mk('button', null, '−'); el.zout.type = 'button'; el.zout.setAttribute('aria-label', S.zoomOut);
+    el.zin = mk('button', null, '+'); el.zin.type = 'button'; el.zin.setAttribute('aria-label', S.zoomIn);
+    zoomBox.appendChild(el.zout); zoomBox.appendChild(el.zin);
+    nav.appendChild(el.prev); nav.appendChild(el.info); nav.appendChild(el.next); nav.appendChild(zoomBox);
+    el.wrap = mk('div', 'fl-wrap');
+    el.stage = mk('div', 'sp-stage fl-stage');
+    el.canvas = mk('canvas'); el.layer = mk('div', 'fl-layer');
+    el.stage.appendChild(el.canvas); el.stage.appendChild(el.layer);
+    el.wrap.appendChild(el.stage);
+    el.summary = mk('p', 'sp-summary fl-summary'); el.summary.setAttribute('aria-live', 'polite');
+    el.strip = mk('div', 'sp-thumbs'); el.strip.hidden = true;
+    [bar, el.hint, el.fieldsNote, nav, el.wrap, el.summary, el.strip].forEach(function (x) { host.appendChild(x); });
+
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('.fl-tool'); if (!b) return;
+      if (b.dataset.tool === 'sig' && !sigImg) { openPad(function () { setTool('sig'); }); return; }
+      setTool(b.dataset.tool);
+    });
+    el.prev.addEventListener('click', function () { if (pv && pv.n > 1) show(pv.n - 1); });
+    el.next.addEventListener('click', function () { if (pv && pv.n < pv.count) show(pv.n + 1); });
+    el.zin.addEventListener('click', function () { setZoom(zoom * 1.4); });
+    el.zout.addEventListener('click', function () { setZoom(zoom / 1.4); });
+    el.strip.addEventListener('click', function (e) { var t = e.target.closest('.sp-thumb'); if (t && pv) show(+t.dataset.n); });
+    stageEvents();
+    setTool('text');
+  }
+
+  function setTool(t) {
+    tool = t;
+    el.bar.querySelectorAll('.fl-tool').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tool === t)); });
+    el.hint.textContent = { text: S.hText, check: S.hMark, cross: S.hMark, date: S.hDate, sig: S.hSig }[t];
+  }
+  function setZoom(z) {
+    zoom = Math.min(Math.max(z, 1), 3);
+    el.stage.style.width = (zoom * 100) + '%';
+    el.stage.style.maxWidth = zoom > 1 ? 'none' : '';
+    if (pv) show(pv.n);
+  }
+
+  // ── items on the page
+  function add(type, fx, fy) {
+    var d = dims(pv.n), it = { id: ++seq, type: type, n: pv.n };
+    if (type === 'text' || type === 'date') {
+      it.type = 'text'; it.size = 11; it.text = type === 'date' ? today() : '';
+      it.anchor = rtl ? 'r' : 'l'; it.ax = fx;
+      it.y = fy - it.size * 0.7 / d[1];
+      fitText(it);
+    } else if (type === 'check' || type === 'cross') {
+      var s = 12; it.w = s / d[0]; it.h = s / d[1]; it.x = fx - it.w / 2; it.y = fy - it.h / 2; clamp(it);
+    } else if (type === 'sig') {
+      it.w = 0.25; it.h = it.w * d[0] * (sigImg.h / sigImg.w) / d[1]; it.x = fx - it.w / 2; it.y = fy - it.h / 2; clamp(it);
+    }
+    pv.items.push(it); pv.active = it.id;
+    track('fill_item', { kind: type });
+    return it;
+  }
+  function remove(id) { pv.items = pv.items.filter(function (x) { return x.id !== id; }); if (pv.active === id) pv.active = null; }
+
+  function paint() {
+    if (!pv || !pv.dims[pv.n]) return;
+    el.layer.querySelectorAll('.fl-item').forEach(function (x) { x.remove(); });
+    var px = pxPerPt();
+    pv.items.filter(function (it) { return it.n === pv.n; }).forEach(function (it) {
+      var box = mk('div', 'fl-item fl-' + it.type + (it.id === pv.active ? ' active' : ''));
+      box.dataset.id = it.id;
+      box.style.left = (it.x * 100) + '%'; box.style.top = (it.y * 100) + '%';
+      box.style.width = (it.w * 100) + '%'; box.style.height = (it.h * 100) + '%';
+      if (it.type === 'text') {
+        var inp = mk('input', 'fl-input'); inp.type = 'text'; inp.dir = 'auto'; inp.value = it.text;
+        inp.placeholder = S.placeholder; inp.setAttribute('aria-label', S.tText);
+        inp.style.fontSize = (it.size * px) + 'px'; inp.style.fontFamily = FONT;
+        box.appendChild(inp);
+        var grip = mk('span', 'fl-grip', '⠿'); grip.title = S.move; grip.setAttribute('aria-hidden', 'true'); box.appendChild(grip);
+      } else if (it.type === 'sig') {
+        var img = mk('img'); img.src = sigImg.url; img.alt = S.tSig; img.draggable = false; box.appendChild(img);
+      } else {
+        var m = mk('span', 'fl-mark', it.type === 'check' ? '✓' : '✗'); m.style.fontSize = (it.h * dims(it.n)[1] * px * 1.05) + 'px';
+        box.appendChild(m);
+      }
+      var h = mk('span', 'fl-size'); h.title = S.resize; box.appendChild(h);
+      var x = mk('button', 'fl-del', '×'); x.type = 'button'; x.setAttribute('aria-label', S.remove); box.appendChild(x);
+      el.layer.appendChild(box);
+    });
+    summary();
+  }
+  function summary() {
+    var k = pv.items.filter(function (it) { return it.type !== 'text' || it.text.trim(); }).length;
+    var f = Object.keys(dirty).length;
+    var parts = [];
+    if (k) parts.push(S.countItems.replace('{k}', k));
+    if (f) parts.push(S.countFields.replace('{k}', f));
+    el.summary.textContent = parts.join(' · ');
+    if (!el.strip.hidden) {
+      var per = {};
+      pv.items.forEach(function (it) { per[it.n] = (per[it.n] || 0) + 1; });
+      el.strip.querySelectorAll('.sp-thumb').forEach(function (b) {
+        var n = +b.dataset.n, g = b.querySelector('.sp-badge');
+        b.classList.toggle('current', n === pv.n);
+        g.hidden = !per[n]; g.textContent = per[n] || '';
+      });
+    }
+  }
+
+  // ── the form's own fields, as inputs over the page
+  function paintFields(list) {
+    el.layer.querySelectorAll('.fl-field').forEach(function (x) { x.remove(); });
+    var px = pxPerPt();
+    (list || []).forEach(function (f) {
+      var w;
+      if (f.kind === 'text') {
+        w = mk(f.multi ? 'textarea' : 'input', 'fl-field fl-ftext');
+        if (!f.multi) w.type = 'text';
+        w.dir = 'auto';
+        w.value = f.name in vals ? vals[f.name] : (f.value || '');
+        w.style.fontSize = Math.max(7, Math.min(f.h * dims(pv.n)[1] * 0.68, 13) * px) + 'px';
+        w.addEventListener('input', function () { vals[f.name] = w.value; dirty[f.name] = 1; summary(); syncSame(f.name, w); });
+      } else if (f.kind === 'check') {
+        w = mk('input', 'fl-field fl-fcheck'); w.type = 'checkbox';
+        w.checked = f.name in vals ? !!vals[f.name] : !!f.checked;
+        w.addEventListener('change', function () { vals[f.name] = w.checked; dirty[f.name] = 1; summary(); });
+      } else if (f.kind === 'radio') {
+        w = mk('input', 'fl-field fl-fcheck'); w.type = 'radio'; w.name = 'fl-r-' + f.name;
+        w.checked = f.name in vals ? vals[f.name] === f.on : !!f.checked;
+        w.addEventListener('change', function () { if (w.checked) { vals[f.name] = f.on; dirty[f.name] = 1; summary(); } });
+      } else if (f.kind === 'choice') {
+        w = mk('select', 'fl-field fl-fchoice');
+        var o0 = mk('option', null, ''); o0.value = ''; w.appendChild(o0);
+        f.options.forEach(function (o) { var op = mk('option', null, o.d); op.value = o.v; w.appendChild(op); });
+        w.value = f.name in vals ? vals[f.name] : (f.value || '');
+        w.style.fontSize = Math.max(7, Math.min(f.h * dims(pv.n)[1] * 0.6, 12) * px) + 'px';
+        w.addEventListener('change', function () { vals[f.name] = w.value; dirty[f.name] = 1; summary(); });
+      } else return;
+      w.dataset.field = f.name;
+      w.setAttribute('aria-label', f.label || f.name);
+      w.style.left = (f.x * 100) + '%'; w.style.top = (f.y * 100) + '%';
+      w.style.width = (f.w * 100) + '%'; w.style.height = (f.h * 100) + '%';
+      el.layer.appendChild(w);
+    });
+  }
+  function syncSame(name, src) {
+    el.layer.querySelectorAll('.fl-ftext').forEach(function (x) { if (x !== src && x.dataset.field === name) x.value = src.value; });
+  }
+  function readFields(page, n) {
+    return page.getAnnotations({ intent: 'display' }).then(function (anns) {
+      var vp = page.getViewport({ scale: 1 }), out = [];
+      anns.forEach(function (a) {
+        if (a.subtype !== 'Widget' || !a.fieldName || a.readOnly || a.hidden) return;
+        var r = vp.convertToViewportRectangle(a.rect);
+        var x0 = Math.min(r[0], r[2]), y0 = Math.min(r[1], r[3]), x1 = Math.max(r[0], r[2]), y1 = Math.max(r[1], r[3]);
+        var f = { name: a.fieldName, label: a.alternativeText || '', x: x0 / vp.width, y: y0 / vp.height, w: (x1 - x0) / vp.width, h: (y1 - y0) / vp.height };
+        if (a.fieldType === 'Tx') { f.kind = 'text'; f.multi = !!a.multiLine; f.value = typeof a.fieldValue === 'string' ? a.fieldValue : ''; }
+        else if (a.fieldType === 'Btn' && a.checkBox) { f.kind = 'check'; f.checked = a.fieldValue && a.fieldValue !== 'Off'; }
+        else if (a.fieldType === 'Btn' && a.radioButton) { f.kind = 'radio'; f.on = a.buttonValue; f.checked = a.fieldValue === a.buttonValue; }
+        else if (a.fieldType === 'Ch') { f.kind = 'choice'; f.value = Array.isArray(a.fieldValue) ? (a.fieldValue[0] || '') : (a.fieldValue || ''); f.options = (a.options || []).map(function (o) { return { v: o.exportValue, d: o.displayValue }; }); }
+        else return;
+        out.push(f);
+      });
+      pv.fields[n] = out;
+      return out;
+    }).catch(function () { pv.fields[n] = []; return []; });
+  }
+
+  // ── pointer: tap to add, drag to move, corner to resize
+  function stageEvents() {
+    function at(e) { var r = el.stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+    var op = null, downAt = null, wasTyping = false;
+    el.stage.addEventListener('pointerdown', function (e) {
+      if (!pv) return;
+      var box = e.target.closest('.fl-item');
+      if (!box) { downAt = [e.clientX, e.clientY]; wasTyping = !!(document.activeElement && document.activeElement.classList.contains('fl-input')); return; }
+      if (e.target.classList.contains('fl-del')) return;
+      var it = byId(+box.dataset.id); if (!it) return;
+      var isInput = e.target.classList.contains('fl-input');
+      if (pv.active !== it.id) {
+        pv.active = it.id;
+        el.layer.querySelectorAll('.fl-item').forEach(function (x) { x.classList.toggle('active', x === box); });
+      }
+      if (isInput) return;   // typing, not dragging
+      e.preventDefault(); el.stage.setPointerCapture(e.pointerId);
+      var p = at(e);
+      op = { it: it, box: box, mode: e.target.classList.contains('fl-size') ? 'size' : 'move', dx: p[0] - it.x, dy: p[1] - it.y, x0: it.x, y0: it.y, w0: it.w, h0: it.h, s0: it.size, p0: p };
+    });
+    el.stage.addEventListener('pointermove', function (e) {
+      if (!op) return;
+      var p = at(e), it = op.it;
+      if (op.mode === 'move') { it.x = p[0] - op.dx; it.y = p[1] - op.dy; clamp(it); }
+      else if (it.type === 'text') {
+        var k = Math.max(0.4, (p[1] - op.y0) / op.h0);
+        it.size = Math.min(Math.max(op.s0 * k, 5), 48); it.y = op.y0; fitText(it);
+      } else {
+        // marks and the signature scale and keep their shape
+        var nw = Math.max(op.w0 * 0.3, p[0] - op.x0), r = nw / op.w0;
+        it.w = Math.min(nw, 1 - it.x); it.h = op.h0 * (it.w / op.w0); clamp(it);
+      }
+      if (op.mode === 'move') { op.box.style.left = (it.x * 100) + '%'; op.box.style.top = (it.y * 100) + '%'; }
+      else { paint(); op.box = el.layer.querySelector('.fl-item[data-id="' + it.id + '"]'); }
+    });
+    ['pointerup', 'pointercancel'].forEach(function (ev) {
+      el.stage.addEventListener(ev, function (e) {
+        if (op) { op = null; paint(); return; }
+        if (!downAt || ev === 'pointercancel') { downAt = null; return; }
+        var moved = Math.abs(e.clientX - downAt[0]) + Math.abs(e.clientY - downAt[1]) > 8;
+        downAt = null;
+        if (moved) return;   // a scroll or a pan, not a tap
+        var t = e.target;
+        if (t.closest('.fl-field') || t.closest('.fl-item')) return;
+        if (pv.active) {
+          // a tap on empty paper while typing just leaves the text box; after a tick or
+          // a signature the tap adds the next one straight away
+          var cur = byId(pv.active); pv.active = null;
+          if (cur && cur.type === 'text' && (wasTyping || !cur.text.trim())) { if (!cur.text.trim()) remove(cur.id); paint(); return; }
+        }
+        if (tool === 'sig' && !sigImg) { openPad(function () { var p2 = at(e); add('sig', p2[0], p2[1]); paint(); }); return; }
+        var p = at(e), it = add(tool, p[0], p[1]); paint();
+        if (it.type === 'text') { var i = el.layer.querySelector('.fl-item[data-id="' + it.id + '"] .fl-input'); if (i) { i.focus(); if (it.text) i.select(); } }
+      });
+    });
+    el.stage.addEventListener('click', function (e) {
+      if (!e.target.classList.contains('fl-del')) return;
+      remove(+e.target.closest('.fl-item').dataset.id); paint();
+    });
+    el.layer.addEventListener('input', function (e) {
+      if (!e.target.classList.contains('fl-input')) return;
+      var box = e.target.closest('.fl-item'), it = byId(+box.dataset.id); if (!it) return;
+      it.text = e.target.value; fitText(it);
+      box.style.left = (it.x * 100) + '%'; box.style.width = (it.w * 100) + '%';
+      summary();
+    });
+    el.layer.addEventListener('keydown', function (e) {
+      var box = e.target.closest('.fl-item'); if (!box) return;
+      var it = byId(+box.dataset.id); if (!it) return;
+      if (e.target.classList.contains('fl-input')) {
+        if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.target.blur(); pv.active = null; if (!it.text.trim()) remove(it.id); paint(); }
+        return;
+      }
+      var k = { ArrowLeft: [-0.005, 0], ArrowRight: [0.005, 0], ArrowUp: [0, -0.005], ArrowDown: [0, 0.005] }[e.key];
+      if (k) { it.x += k[0]; it.y += k[1]; clamp(it); e.preventDefault(); paint(); }
+      else if (e.key === 'Delete' || e.key === 'Backspace') { remove(it.id); e.preventDefault(); paint(); }
+    });
+    el.layer.addEventListener('focusout', function (e) {
+      if (!e.target.classList.contains('fl-input')) return;
+      var box = e.target.closest('.fl-item'), it = box && byId(+box.dataset.id);
+      setTimeout(function () { if (it && !it.text.trim() && pv.active !== it.id) { remove(it.id); paint(); } }, 150);
+    });
+  }
+
+  // ── pages
+  function show(n) {
+    var my = ++token;
+    pv.n = n;
+    el.info.textContent = S.page.replace('{n}', n).replace('{m}', pv.count);
+    el.prev.disabled = n <= 1; el.next.disabled = n >= pv.count;
+    return pv.pdf.getPage(n).then(function (page) {
+      if (my !== token) return;
+      var base = page.getViewport({ scale: 1 });
+      pv.dims[n] = [base.width, base.height];
+      el.stage.style.aspectRatio = base.width + ' / ' + base.height;
+      var cssW = el.stage.clientWidth || 320, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var vp = page.getViewport({ scale: cssW / base.width * dpr });
+      el.canvas.width = Math.round(vp.width); el.canvas.height = Math.round(vp.height);
+      if (renderTask) { try { renderTask.cancel(); } catch (e) {} }
+      // forms are drawn by our own inputs, so the canvas leaves them out
+      renderTask = page.render({ canvasContext: el.canvas.getContext('2d'), viewport: vp, annotationMode: lib.v.AnnotationMode.ENABLE_FORMS });
+      var f = pv.fields[n] ? Promise.resolve(pv.fields[n]) : readFields(page, n);
+      return f.then(function (list) {
+        if (my !== token) return;
+        paintFields(list); paint();
+        return renderTask.promise.catch(function () {});
+      });
+    });
+  }
+  function thumbs() {
+    if (pv.count < 2) return;
+    el.strip.hidden = false; el.strip.innerHTML = '';
+    var frag = document.createDocumentFragment();
+    for (var n = 1; n <= pv.count; n++) {
+      var b = mk('button', 'sp-thumb'); b.type = 'button'; b.dataset.n = n;
+      b.setAttribute('aria-label', S.page.replace('{n}', n).replace('{m}', pv.count));
+      var c = mk('canvas'); c.width = 1; c.height = 1;
+      b.appendChild(c); b.appendChild(mk('span', 'sp-tn', n));
+      var g = mk('span', 'sp-badge'); g.hidden = true; b.appendChild(g);
+      frag.appendChild(b);
+    }
+    el.strip.appendChild(frag);
+    var pdf = pv.pdf;
+    var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (en) {
+      en.forEach(function (x) {
+        if (!x.isIntersecting) return; io.unobserve(x.target);
+        var c = x.target.querySelector('canvas');
+        pdf.getPage(+x.target.dataset.n).then(function (page) {
+          var b0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 56 / b0.width * Math.min(window.devicePixelRatio || 1, 2) });
+          c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          return page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        }).catch(function () {});
+      });
+    }, { root: el.strip, rootMargin: '0px 200px' }) : null;
+    if (io) el.strip.querySelectorAll('.sp-thumb').forEach(function (b) { io.observe(b); });
+  }
+  function loadLib() {
+    if (!lib) {
+      var imp = new Function('u', 'return import(u)');
+      lib = imp('/assets/vendor/pdfjs/pdf.min.mjs').then(function (m) {
+        m.GlobalWorkerOptions.workerSrc = '/assets/vendor/pdfjs/pdf.worker.min.mjs';
+        return { v: m };
+      });
+    }
+    return lib;
+  }
+  function open(file) {
+    var my = ++token;
+    pv = null; vals = {}; dirty = {};
+    if (!file || !/\.pdf$/i.test(file.name)) { host.hidden = true; return; }
+    host.hidden = false;
+    if (!el.stage) build();
+    el.layer.innerHTML = ''; el.summary.textContent = ''; el.info.textContent = S.loading; el.fieldsNote.hidden = true;
+    var fontReady = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('12px FillSans', 'אבג'), document.fonts.load('12px FillSans', 'abc')]).catch(function () {}) : Promise.resolve();
+    Promise.all([loadLib(), file.arrayBuffer(), fontReady]).then(function (r) {
+      lib = Promise.resolve(r[0]); var L = r[0];
+      return L.v.getDocument({ data: new Uint8Array(r[1]), isEvalSupported: false, standardFontDataUrl: '/assets/vendor/pdfjs/standard_fonts/' }).promise.then(function (pdf) { return [L, pdf]; });
+    }).then(function (x) {
+      if (my !== token) return;
+      lib = x[0];
+      pv = { pdf: x[1], count: x[1].numPages, n: 1, dims: {}, fields: {}, items: [], active: null };
+      thumbs();
+      return show(1).then(function () { return countFields(); });
+    }).catch(function () { if (my === token) host.hidden = true; });
+  }
+  // how many fields the whole file has (shown once; long files are checked in the background)
+  function countFields() {
+    var total = 0, chain = Promise.resolve(), max = Math.min(pv.count, 40), pdf = pv.pdf;
+    for (var n = 1; n <= max; n++) (function (n) {
+      chain = chain.then(function () {
+        if (pv && pv.fields[n]) { total += pv.fields[n].length; return; }
+        return pdf.getPage(n).then(function (page) { return pv ? readFields(page, n) : []; }).then(function (l) { total += (l || []).length; });
+      });
+    })(n);
+    return chain.then(function () {
+      if (!pv) return;
+      if (total) { el.fieldsNote.textContent = S.fieldsFound.replace('{k}', total); el.fieldsNote.hidden = false; track('fill_fields', { count: total }); }
+    });
+  }
+
+  // ── signature dialog
+  function openPad(done) {
+    var dlg = mk('div', 'fl-dlg'); dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-label', S.sigTitle);
+    var card = mk('div', 'fl-dlg-card');
+    var tabs = mk('div', 'sig-tabs'), tDraw = mk('button', null, S.draw), tType = mk('button', null, S.type);
+    tDraw.type = tType.type = 'button';
+    tabs.appendChild(tDraw); tabs.appendChild(tType);
+    var head = mk('div', 'sig-head'); head.appendChild(mk('span', 'sig-label', S.sigTitle)); head.appendChild(tabs);
+    var pad = mk('canvas', 'fl-pad'); pad.setAttribute('aria-label', S.pad);
+    var clear = mk('button', 'link-btn', S.clear); clear.type = 'button';
+    var drawBox = mk('div', 'fl-drawbox'); drawBox.appendChild(pad); drawBox.appendChild(clear);
+    var typeBox = mk('div', 'fl-typebox'); typeBox.hidden = true;
+    var name = mk('input'); name.type = 'text'; name.dir = 'auto'; name.placeholder = S.namePh; name.setAttribute('aria-label', S.nameLabel);
+    typeBox.appendChild(name);
+    var msg = mk('p', 'fl-err'); msg.setAttribute('role', 'alert');
+    var acts = mk('div', 'fl-acts'), ok = mk('button', 'cta', S.save), no = mk('button', 'link-btn', S.cancel);
+    ok.type = no.type = 'button'; acts.appendChild(ok); acts.appendChild(no);
+    [head, drawBox, typeBox, msg, acts].forEach(function (x) { card.appendChild(x); });
+    dlg.appendChild(card); document.body.appendChild(dlg);
+    var mode = 'draw', strokes = [], cur = null, ctx = pad.getContext('2d');
+    function setMode(m) { mode = m; drawBox.hidden = m !== 'draw'; typeBox.hidden = m !== 'type'; tDraw.setAttribute('aria-pressed', String(m === 'draw')); tType.setAttribute('aria-pressed', String(m === 'type')); if (m === 'type') name.focus(); else size(); }
+    function size() { var r = pad.getBoundingClientRect(), d = window.devicePixelRatio || 1; pad.width = r.width * d; pad.height = r.height * d; redraw(); }
+    function redraw() {
+      var d = window.devicePixelRatio || 1; ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, pad.width, pad.height);
+      ctx.strokeStyle = '#0b1f66'; ctx.lineWidth = 2.6; ctx.lineCap = ctx.lineJoin = 'round';
+      strokes.forEach(function (s) { ctx.beginPath(); s.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); if (s.length === 1) ctx.lineTo(s[0][0] + 0.1, s[0][1]); ctx.stroke(); });
+    }
+    function pos(e) { var r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+    pad.addEventListener('pointerdown', function (e) { e.preventDefault(); pad.setPointerCapture(e.pointerId); cur = [pos(e)]; strokes.push(cur); redraw(); });
+    pad.addEventListener('pointermove', function (e) { if (cur) { cur.push(pos(e)); redraw(); } });
+    ['pointerup', 'pointercancel'].forEach(function (ev) { pad.addEventListener(ev, function () { cur = null; }); });
+    clear.addEventListener('click', function () { strokes = []; redraw(); });
+    tDraw.addEventListener('click', function () { setMode('draw'); });
+    tType.addEventListener('click', function () { setMode('type'); });
+    function close() { dlg.remove(); document.removeEventListener('keydown', esc); }
+    function esc(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', esc);
+    no.addEventListener('click', close);
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
+    ok.addEventListener('click', function () {
+      var out = document.createElement('canvas'), c = out.getContext('2d');
+      if (mode === 'draw') {
+        if (!strokes.length) { msg.textContent = S.needDraw; return; }
+        var a = [1e9, 1e9, -1e9, -1e9];
+        strokes.forEach(function (s) { s.forEach(function (p) { a[0] = Math.min(a[0], p[0]); a[1] = Math.min(a[1], p[1]); a[2] = Math.max(a[2], p[0]); a[3] = Math.max(a[3], p[1]); }); });
+        var pad2 = 8, k = 3; out.width = (a[2] - a[0] + pad2 * 2) * k; out.height = (a[3] - a[1] + pad2 * 2) * k;
+        c.scale(k, k); c.translate(pad2 - a[0], pad2 - a[1]);
+        c.strokeStyle = '#0b1f66'; c.lineWidth = 3.2; c.lineCap = c.lineJoin = 'round';
+        strokes.forEach(function (s) { c.beginPath(); s.forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }); if (s.length === 1) c.lineTo(s[0][0] + 0.1, s[0][1]); c.stroke(); });
+      } else {
+        var t = name.value.trim(); if (!t) { msg.textContent = S.needText; name.focus(); return; }
+        var f = 'italic 64px "Segoe Script", "Brush Script MT", ' + FONT;
+        c.font = f; var w = c.measureText(t).width;
+        out.width = Math.ceil(w + 40); out.height = 110; c.font = f; c.fillStyle = '#0b1f66'; c.textBaseline = 'middle'; c.direction = 'auto';
+        c.fillText(t, 20, 55);
+      }
+      sigImg = { url: out.toDataURL('image/png'), w: out.width, h: out.height };
+      track('fill_signature', { mode: mode });
+      close(); if (done) done();
+      if (pv) paint();
+    });
+    setMode('draw');
+  }
+  function sigBlob() {
+    var bin = atob(sigImg.url.split(',')[1]), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return new Blob([u], { type: 'image/png' });
+  }
+
+  window.addEventListener('resize', function () { if (pv && pv.dims[pv.n]) show(pv.n); });
+
+  window.TOOL_HOOKS = {
+    validate: function () {
+      if (!pv) return '';
+      var any = pv.items.some(function (it) { return it.type !== 'text' || it.text.trim(); }) || Object.keys(dirty).length;
+      return any ? '' : S.needAny;
+    },
+    append: function (fd) {
+      if (!pv) return;
+      var items = pv.items.filter(function (it) { return it.type !== 'text' || it.text.trim(); }).map(function (it) {
+        var o = { type: it.type, page: it.n, x: +it.x.toFixed(5), y: +it.y.toFixed(5), w: +it.w.toFixed(5), h: +it.h.toFixed(5) };
+        if (it.type === 'text') { o.text = it.text; o.size = +it.size.toFixed(2); }
+        return o;
+      });
+      var fields = {};
+      Object.keys(dirty).forEach(function (k) { fields[k] = vals[k]; });
+      fd.set('items', JSON.stringify(items));
+      fd.set('fields', JSON.stringify(fields));
+      if (items.some(function (it) { return it.type === 'sig'; }) && sigImg) fd.append('signature_image', sigBlob(), 'signature.png');
+      track('fill_submit', { items: items.length, fields: Object.keys(fields).length });
+    },
+    files: function (list) {
+      var f = list[0] || null;
+      if (f === lastFile) return;
+      lastFile = f; open(f);
+    }
+  };
+})();
