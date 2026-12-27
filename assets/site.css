@@ -355,3 +355,13 @@ textarea.fl-field{resize:none;padding-top:.15em}
 .fl-text .fl-del{bottom:calc(100% + 4px);inset-inline-end:-34px}
 .fl-check .fl-size,.fl-cross .fl-size{bottom:-16px;inset-inline-end:-16px}
 .fl-text .fl-size{bottom:auto;top:calc(100% + 4px);inset-inline-end:-10px}
+/* a text box is dragged as a whole until it's tapped for typing */
+.fl-text:not(.editing) .fl-input{pointer-events:none}
+.fl-text:not(.editing){cursor:move}
+.fl-text.editing{outline:2px solid var(--red)}
+.fl-text .fl-input{background:rgba(255,236,150,.45)}
+.tool-options .fill .fl-item.fl-text .fl-input{background:rgba(255,236,150,.45)}
+.tool-options .fill .fl-item.fl-text:not(.active):not(.editing) .fl-input{background:rgba(255,236,150,.25)}
+/* the toolbar stays in view under the site's sticky header */
+.fl-bar{top:70px;background:#fff}
+@media (max-width:768px){.fl-bar{top:56px}}
