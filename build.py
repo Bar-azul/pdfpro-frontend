@@ -1328,7 +1328,7 @@ TOOLS = [
         "options": [
             {"name": "fill", "type": "fill",
              "en": {"label": "Fill in the form", "t-text": "Text", "t-check": "Tick", "t-cross": "Cross", "t-date": "Date", "t-sig": "Signature",
-                    "h-text": "Tap the page where the text goes and type. Drag the dots to move it, pull the corner to make it bigger.",
+                    "h-text": "Tap the page to add a text box. Drag it into place, pull the corner to change the size, then tap the box to type.",
                     "h-mark": "Tap a box on the form to mark it. Pull the corner to resize.",
                     "h-date": "Tap the page to add today's date.",
                     "h-sig": "Tap the page to place your signature. Drag to move it, pull the corner to resize.",
@@ -1342,7 +1342,7 @@ TOOLS = [
                     "need-draw": "Draw your signature first.", "need-text": "Type your name first.",
                     "need-any": "Nothing filled in yet: type in the form, or tap the page to add text."},
              "he": {"label": "מילוי הטופס", "t-text": "טקסט", "t-check": "וי", "t-cross": "איקס", "t-date": "תאריך", "t-sig": "חתימה",
-                    "h-text": "לחצו על המקום בעמוד שבו צריך לכתוב, והקלידו. גוררים מהנקודות כדי להזיז, ומושכים את הפינה כדי להגדיל.",
+                    "h-text": "לחצו על העמוד כדי להוסיף תיבת טקסט. גוררים אותה למקום, מושכים את הפינה כדי לשנות גודל, ואז לוחצים על התיבה כדי להקליד.",
                     "h-mark": "לחצו על תיבה בטופס כדי לסמן אותה. מושכים את הפינה כדי לשנות גודל.",
                     "h-date": "לחצו על העמוד כדי להוסיף את התאריך של היום.",
                     "h-sig": "לחצו על העמוד כדי למקם את החתימה. גוררים כדי להזיז, ומושכים את הפינה כדי לשנות גודל.",

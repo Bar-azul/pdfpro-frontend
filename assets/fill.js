@@ -123,14 +123,14 @@
     track('fill_item', { kind: type });
     return it;
   }
-  function remove(id) { pv.items = pv.items.filter(function (x) { return x.id !== id; }); if (pv.active === id) pv.active = null; }
+  function remove(id) { pv.items = pv.items.filter(function (x) { return x.id !== id; }); if (pv.active === id) pv.active = null; if (editing === id) editing = null; }
 
   function paint() {
     if (!pv || !pv.dims[pv.n]) return;
     el.layer.querySelectorAll('.fl-item').forEach(function (x) { x.remove(); });
     var px = pxPerPt();
     pv.items.filter(function (it) { return it.n === pv.n; }).forEach(function (it) {
-      var box = mk('div', 'fl-item fl-' + it.type + (it.id === pv.active ? ' active' : ''));
+      var box = mk('div', 'fl-item fl-' + it.type + (it.id === pv.active ? ' active' : '') + (it.id === editing ? ' editing' : ''));
       box.dataset.id = it.id;
       box.style.left = (it.x * 100) + '%'; box.style.top = (it.y * 100) + '%';
       box.style.width = (it.w * 100) + '%'; box.style.height = (it.h * 100) + '%';
@@ -233,75 +233,89 @@
     }).catch(function () { pv.fields[n] = []; return []; });
   }
 
-  // ── pointer: tap to add, drag to move, corner to resize
+  // ── pointer. Tap empty paper: add a box (the previous one stays where it is).
+  // Drag a box: move it. Drag its corner: resize. Tap a text box: type in it (the
+  // keyboard opens only then, so on a phone the box can be placed first).
+  var editing = null;   // id of the text box being typed in
   function stageEvents() {
     function at(e) { var r = el.stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
-    var op = null, downAt = null, wasTyping = false;
+    var op = null, downAt = null, wasTyping = false, justDragged = false, ptype = 'mouse';
     el.stage.addEventListener('pointerdown', function (e) {
       if (!pv) return;
+      ptype = e.pointerType || 'mouse';
+      wasTyping = !!(document.activeElement && document.activeElement.classList.contains('fl-input'));
       var box = e.target.closest('.fl-item');
-      if (!box) { downAt = [e.clientX, e.clientY]; wasTyping = !!(document.activeElement && document.activeElement.classList.contains('fl-input')); return; }
+      if (!box) { downAt = [e.clientX, e.clientY]; return; }
+      downAt = null;
       if (e.target.classList.contains('fl-del')) return;
       var it = byId(+box.dataset.id); if (!it) return;
-      var isInput = e.target.classList.contains('fl-input');
-      if (pv.active !== it.id) {
-        pv.active = it.id;
-        el.layer.querySelectorAll('.fl-item').forEach(function (x) { x.classList.toggle('active', x === box); });
-      }
-      if (isInput) return;   // typing, not dragging
-      e.preventDefault(); el.stage.setPointerCapture(e.pointerId);
+      var grip = e.target.classList.contains('fl-grip'), size = e.target.classList.contains('fl-size');
+      if (editing === it.id && !grip && !size) return;   // typing: the input handles it
+      e.preventDefault();
       var p = at(e);
-      op = { it: it, box: box, mode: e.target.classList.contains('fl-size') ? 'size' : 'move', dx: p[0] - it.x, dy: p[1] - it.y, x0: it.x, y0: it.y, w0: it.w, h0: it.h, s0: it.size, p0: p };
+      op = { it: it, box: box, mode: size ? 'size' : 'move', started: size || grip, id: e.pointerId, sx: e.clientX, sy: e.clientY,
+             dx: p[0] - it.x, dy: p[1] - it.y, x0: it.x, y0: it.y, w0: it.w, h0: it.h, s0: it.size };
+      if (op.started) el.stage.setPointerCapture(e.pointerId);
+      if (pv.active !== it.id) { pv.active = it.id; el.layer.querySelectorAll('.fl-item').forEach(function (x) { x.classList.toggle('active', x === box); }); }
     });
     el.stage.addEventListener('pointermove', function (e) {
       if (!op) return;
-      var p = at(e), it = op.it;
-      if (op.mode === 'move') { it.x = p[0] - op.dx; it.y = p[1] - op.dy; clamp(it); }
-      else if (it.type === 'text') {
-        var k = Math.max(0.4, (p[1] - op.y0) / op.h0);
-        it.size = Math.min(Math.max(op.s0 * k, 5), 48); it.y = op.y0; fitText(it);
-      } else {
-        // marks and the signature scale and keep their shape
-        var nw = Math.max(op.w0 * 0.3, p[0] - op.x0), r = nw / op.w0;
-        it.w = Math.min(nw, 1 - it.x); it.h = op.h0 * (it.w / op.w0); clamp(it);
+      if (!op.started) {
+        if (Math.abs(e.clientX - op.sx) + Math.abs(e.clientY - op.sy) < 6) return;
+        op.started = true; el.stage.setPointerCapture(op.id);
       }
-      if (op.mode === 'move') { op.box.style.left = (it.x * 100) + '%'; op.box.style.top = (it.y * 100) + '%'; }
-      else { paint(); op.box = el.layer.querySelector('.fl-item[data-id="' + it.id + '"]'); }
+      var p = at(e), it = op.it;
+      if (op.mode === 'move') {
+        it.x = p[0] - op.dx; it.y = p[1] - op.dy; clamp(it);
+        op.box.style.left = (it.x * 100) + '%'; op.box.style.top = (it.y * 100) + '%';
+        return;
+      }
+      if (it.type === 'text') {
+        it.size = Math.min(Math.max(op.s0 * Math.max(0.4, (p[1] - op.y0) / op.h0), 5), 48); it.y = op.y0; fitText(it);
+      } else {
+        var nw = Math.max(op.w0 * 0.3, (rtl ? (op.x0 + op.w0 - p[0]) : (p[0] - op.x0)));
+        it.w = Math.min(nw, 1); it.h = op.h0 * (it.w / op.w0);
+        if (rtl) it.x = op.x0 + op.w0 - it.w;
+        clamp(it);
+      }
+      paint(); op.box = el.layer.querySelector('.fl-item[data-id="' + it.id + '"]');
     });
     ['pointerup', 'pointercancel'].forEach(function (ev) {
-      el.stage.addEventListener(ev, function () { if (op) { op = null; paint(); } });
+      el.stage.addEventListener(ev, function () {
+        if (op && op.started) { justDragged = true; op = null; paint(); }
+        else if (ev === 'pointercancel') op = null;
+      });
     });
-    // adding happens on click, not pointerup: on phones the click that follows a touch
-    // would otherwise take the focus away from the new box, and the keyboard only opens
-    // when focus() is called inside the click itself
     el.stage.addEventListener('click', function (e) {
-      if (e.target.classList.contains('fl-del')) { remove(+e.target.closest('.fl-item').dataset.id); paint(); return; }
-      var start = downAt; downAt = null;
-      if (!pv || !start) return;
-      if (Math.abs(e.clientX - start[0]) + Math.abs(e.clientY - start[1]) > 10) return;   // a scroll or a pan
+      if (!pv) return;
       var t = e.target;
-      if (t.closest('.fl-field') || t.closest('.fl-item')) return;
-      var p = at(e);
-      if (pv.active) {
-        var cur = byId(pv.active);
-        if (cur && cur.type === 'text' && !cur.text.trim()) {
-          // an empty box moves to where the user tapped instead of disappearing
-          cur.ax = p[0]; cur.y = p[1] - cur.size * 0.7 / dims(cur.n)[1]; fitText(cur);
-          paint(); focusText(cur); return;
-        }
-        pv.active = null;
-        if (cur && cur.type === 'text' && wasTyping) { paint(); return; }   // first tap just leaves the text
+      if (t.classList.contains('fl-del')) { var gone = +t.closest('.fl-item').dataset.id; remove(gone); if (editing === gone) editing = null; op = null; paint(); return; }
+      if (justDragged) { justDragged = false; op = null; return; }
+      var box = t.closest('.fl-item');
+      if (box || op) {
+        var it = op ? op.it : byId(+box.dataset.id); op = null;
+        if (!it) return;
+        pv.active = it.id;
+        if (it.type === 'text' && editing !== it.id) { editing = it.id; paint(); focusText(it); }
+        else if (it.type !== 'text') paint();
+        return;
       }
+      if (t.closest('.fl-field')) return;
+      var start = downAt; downAt = null;
+      if (!start || Math.abs(e.clientX - start[0]) + Math.abs(e.clientY - start[1]) > 10) return;   // a scroll or a pan
+      if (editing !== null || wasTyping) {
+        // the keyboard was open: this tap just closes it
+        editing = null; pv.active = null;
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        paint(); return;
+      }
+      var p = at(e);
       if (tool === 'sig' && !sigImg) { openPad(function () { add('sig', p[0], p[1]); paint(); }); return; }
-      var it = add(tool, p[0], p[1]); paint();
-      if (it.type === 'text') focusText(it);
+      var n = add(tool, p[0], p[1]);
+      // with a mouse you type straight away; on a touch screen you place the box first
+      if (n.type === 'text' && ptype === 'mouse') { editing = n.id; paint(); focusText(n); }
+      else paint();
     });
-    function focusText(it) {
-      var i = el.layer.querySelector('.fl-item[data-id="' + it.id + '"] .fl-input');
-      if (!i) return;
-      i.focus();
-      if (it.text) i.select();
-    }
     el.layer.addEventListener('input', function (e) {
       if (!e.target.classList.contains('fl-input')) return;
       var box = e.target.closest('.fl-item'), it = byId(+box.dataset.id); if (!it) return;
@@ -313,7 +327,7 @@
       var box = e.target.closest('.fl-item'); if (!box) return;
       var it = byId(+box.dataset.id); if (!it) return;
       if (e.target.classList.contains('fl-input')) {
-        if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.target.blur(); pv.active = null; if (!it.text.trim()) remove(it.id); paint(); }
+        if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); editing = null; e.target.blur(); paint(); }
         return;
       }
       var k = { ArrowLeft: [-0.005, 0], ArrowRight: [0.005, 0], ArrowUp: [0, -0.005], ArrowDown: [0, 0.005] }[e.key];
@@ -322,9 +336,17 @@
     });
     el.layer.addEventListener('focusout', function (e) {
       if (!e.target.classList.contains('fl-input')) return;
-      var box = e.target.closest('.fl-item'), it = box && byId(+box.dataset.id);
-      setTimeout(function () { if (it && !it.text.trim() && pv.active !== it.id) { remove(it.id); paint(); } }, 150);
+      setTimeout(function () {
+        var a = document.activeElement;
+        if (editing !== null && !(a && a.classList && a.classList.contains('fl-input'))) { editing = null; paint(); }
+      }, 120);
     });
+  }
+  function focusText(it) {
+    var i = el.layer.querySelector('.fl-item[data-id="' + it.id + '"] .fl-input');
+    if (!i) return;
+    i.focus();
+    try { var L = i.value.length; i.setSelectionRange(L, L); } catch (e) {}
   }
 
   // ── pages
@@ -391,7 +413,7 @@
   }
   function open(file) {
     var my = ++token;
-    pv = null; vals = {}; dirty = {};
+    pv = null; vals = {}; dirty = {}; editing = null;
     if (!file || !/\.pdf$/i.test(file.name)) { host.hidden = true; return; }
     host.hidden = false;
     if (!el.stage) build();
