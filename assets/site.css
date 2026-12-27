@@ -342,3 +342,16 @@ textarea.fl-field{resize:none;padding-top:.15em}
 .tool-options .fill .fl-field{padding:0 .2em;border:1px solid #9cc3f5;border-radius:2px;background:rgba(214,232,255,.55);min-height:0;box-shadow:none;width:auto}
 .tool-options .fill .fl-fcheck{padding:0;margin:0}
 .tool-options .fill .fl-typebox input,.fl-dlg .fl-typebox input{padding:.6rem .8rem;border:1px solid var(--border);border-radius:8px}
+/* the page itself pans on touch; only boxes being dragged stop it */
+.fl-stage{touch-action:pan-x pan-y}
+.fl-item .fl-input{touch-action:manipulation}
+.fl-item:not(.fl-text){touch-action:none}
+.fl-grip{touch-action:none}
+@media (max-width:600px){.fl-grip{top:-1.7rem;padding:.3rem .45rem;font-size:1.05rem}.fl-size{width:20px;height:20px;bottom:-10px;inset-inline-end:-10px}.fl-del{width:28px;height:28px;line-height:28px;top:-15px;inset-inline-end:-15px}}
+/* marks and handles: big enough for a finger, and never on top of what they control */
+.fl-mark svg{width:100%;height:100%;display:block;pointer-events:none}
+.fl-check::before,.fl-cross::before,.fl-sig::before{content:"";position:absolute;inset:-12px}
+.fl-item .fl-del{top:auto;bottom:calc(100% + 8px);inset-inline-end:-4px}
+.fl-text .fl-del{bottom:calc(100% + 4px);inset-inline-end:-34px}
+.fl-check .fl-size,.fl-cross .fl-size{bottom:-16px;inset-inline-end:-16px}
+.fl-text .fl-size{bottom:auto;top:calc(100% + 4px);inset-inline-end:-10px}
