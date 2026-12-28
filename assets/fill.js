@@ -107,7 +107,7 @@
   function pinchDist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
   function liveZoom(z, mx, my) {
     var r = el.stage.getBoundingClientRect(), fx = (mx - r.left) / r.width, fy = (my - r.top) / r.height;
-    zoom = Math.min(Math.max(z, 1), 4);
+    zoom = Math.min(Math.max(z, 1), 8);
     el.stage.style.width = (zoom * 100) + '%'; el.stage.style.maxWidth = zoom > 1 ? 'none' : '';
     var r2 = el.stage.getBoundingClientRect();
     el.wrap.scrollLeft += r2.left + fx * r2.width - mx;
@@ -132,7 +132,7 @@
     });
   }
   function setZoom(z) {
-    zoom = Math.min(Math.max(z, 1), 4);
+    zoom = Math.min(Math.max(z, 1), 8);
     el.stage.style.width = (zoom * 100) + '%';
     el.stage.style.maxWidth = zoom > 1 ? 'none' : '';
     if (pv) show(pv.n);
@@ -305,7 +305,7 @@
       if (it.type === 'text') {
         // grows and shrinks with the finger's movement from where it started, so it never jumps
         var k = Math.max(0.3, (op.h0 + (p[1] - op.p0[1])) / op.h0);
-        it.size = Math.min(Math.max(op.s0 * k, 5), 48); it.y = op.y0; fitText(it);
+        it.size = Math.min(Math.max(op.s0 * k, 4), 150); it.y = op.y0; fitText(it);
       } else {
         var dxp = p[0] - op.p0[0];
         var nw = Math.max(op.w0 * 0.3, op.w0 + (rtl ? -dxp : dxp));
@@ -397,7 +397,10 @@
       pv.dims[n] = [base.width, base.height];
       el.stage.style.aspectRatio = base.width + ' / ' + base.height;
       var cssW = el.stage.clientWidth || 320, dpr = Math.min(window.devicePixelRatio || 1, 2);
-      var vp = page.getViewport({ scale: cssW / base.width * dpr });
+      // phones can't draw a canvas past ~16 million pixels: at high zoom draw a little
+      // softer rather than not at all
+      var sc = Math.min(cssW / base.width * dpr, Math.sqrt(12e6 / (base.width * base.height)));
+      var vp = page.getViewport({ scale: sc });
       el.canvas.width = Math.round(vp.width); el.canvas.height = Math.round(vp.height);
       if (renderTask) { try { renderTask.cancel(); } catch (e) {} }
       // forms are drawn by our own inputs, so the canvas leaves them out
