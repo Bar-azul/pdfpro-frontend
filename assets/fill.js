@@ -56,12 +56,26 @@
   function build() {
     host.innerHTML = '';
     var bar = mk('div', 'fl-bar'); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', S.label);
-    [['text', 'Aa', S.tText], ['check', '✓', S.tCheck], ['cross', '✗', S.tCross], ['date', '📅', S.tDate], ['sig', '✍', S.tSig]].forEach(function (t) {
+    var IC = {
+      text: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
+      check: '<polyline points="4,12.5 9.5,18 20,6"/>',
+      cross: '<path d="M6 6l12 12M18 6L6 18"/>',
+      date: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+      sig: '<path d="M3 17c3-1 4-9 7-9s-1 9 2 9 3-4 5-4 2 3 4 3"/><path d="M3 21h18"/>',
+      undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>'
+    };
+    function svg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + IC[k] + '</svg>'; }
+    [['text', S.tText], ['check', S.tCheck], ['cross', S.tCross], ['date', S.tDate], ['sig', S.tSig]].forEach(function (t) {
       var b = mk('button', 'fl-tool'); b.type = 'button'; b.dataset.tool = t[0];
-      var i = mk('span', 'fl-ic', t[1]); i.setAttribute('aria-hidden', 'true');
-      b.appendChild(i); b.appendChild(mk('span', 'fl-tl', t[2]));
+      var i = mk('span', 'fl-ic'); i.innerHTML = svg(t[0]);
+      b.appendChild(i); b.appendChild(mk('span', 'fl-tl', t[1]));
       bar.appendChild(b);
     });
+    el.undo = mk('button', 'fl-tool fl-undo'); el.undo.type = 'button'; el.undo.disabled = true;
+    el.undo.setAttribute('aria-label', S.undo);
+    var ui = mk('span', 'fl-ic'); ui.innerHTML = svg('undo'); el.undo.appendChild(ui); el.undo.appendChild(mk('span', 'fl-tl', S.undo));
+    bar.appendChild(el.undo);
+    el.undo.addEventListener('click', undo);
     el.bar = bar;
     el.hint = mk('p', 'hint fl-hint');
     el.fieldsNote = mk('p', 'fl-note'); el.fieldsNote.hidden = true;
@@ -84,7 +98,7 @@
     [bar, el.hint, el.fieldsNote, nav, el.wrap, el.summary, el.strip].forEach(function (x) { host.appendChild(x); });
 
     bar.addEventListener('click', function (e) {
-      var b = e.target.closest('.fl-tool'); if (!b) return;
+      var b = e.target.closest('.fl-tool'); if (!b || !b.dataset.tool) return;
       if (b.dataset.tool === 'sig' && !sigImg) { openPad(function () { setTool('sig'); }); return; }
       setTool(b.dataset.tool);
     });
@@ -95,13 +109,19 @@
     el.strip.addEventListener('click', function (e) { var t = e.target.closest('.sp-thumb'); if (t && pv) show(+t.dataset.n); });
     stageEvents();
     pinchEvents();
+    host.addEventListener('focusin', function (e) { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.closest('.fl-stage')) document.body.classList.add('fl-typing'); });
+    host.addEventListener('focusout', function () { setTimeout(function () { var a = document.activeElement; if (!(a && a.closest && a.closest('.fl-stage') && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) document.body.classList.remove('fl-typing'); }, 80); });
     setTool('text');
   }
 
+  var seenKey = 'pdfpro-fill-seen';
+  function seen() { try { return localStorage.getItem(seenKey) === '1'; } catch (e) { return false; } }
+  function markSeen() { el.hint.hidden = true; try { localStorage.setItem(seenKey, '1'); } catch (e) {} }
   function setTool(t) {
     tool = t;
     el.bar.querySelectorAll('.fl-tool').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tool === t)); });
     el.hint.textContent = { text: S.hText, check: S.hMark, cross: S.hMark, date: S.hDate, sig: S.hSig }[t];
+    if (seen()) el.hint.hidden = true;
   }
   // two-finger pinch on the page: the stage widens live, keeping the point between the
   // fingers in place, and the page is redrawn sharp when the fingers lift. One finger
@@ -141,8 +161,30 @@
     if (pv) show(pv.n);
   }
 
+  // ── undo: a copy of the boxes before each change
+  var hist = [];
+  function snap() {
+    if (!pv) return;
+    hist.push(JSON.stringify(pv.items)); if (hist.length > 60) hist.shift();
+    if (el.undo) el.undo.disabled = false;
+  }
+  function undo() {
+    if (!pv || !hist.length) return;
+    pv.items = JSON.parse(hist.pop()); pv.active = null; editing = null;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    el.undo.disabled = !hist.length;
+    var onPage = pv.items.filter(function (it) { return it.n === pv.n; }).length;
+    paint();
+    if (!onPage && pv.items.length) show(pv.items[pv.items.length - 1].n);
+  }
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z') && pv && !host.hidden &&
+        !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { e.preventDefault(); undo(); }
+  });
+
   // ── items on the page
   function add(type, fx, fy) {
+    snap(); markSeen();
     var d = dims(pv.n), it = { id: ++seq, type: type, n: pv.n };
     if (type === 'text' || type === 'date') {
       it.type = 'text'; it.size = 11; it.text = type === 'date' ? today() : '';
@@ -158,7 +200,7 @@
     track('fill_item', { kind: type });
     return it;
   }
-  function remove(id) { pv.items = pv.items.filter(function (x) { return x.id !== id; }); if (pv.active === id) pv.active = null; if (editing === id) editing = null; }
+  function remove(id) { snap(); pv.items = pv.items.filter(function (x) { return x.id !== id; }); if (pv.active === id) pv.active = null; if (editing === id) editing = null; }
 
   function paint() {
     if (!pv || !pv.dims[pv.n]) return;
@@ -267,7 +309,7 @@
           w.style.paddingLeft = ((f.comb[0] - f.x) * el.stage.clientWidth + (cellPx - digit) / 2) + 'px';
           w.style.paddingRight = '0'; w.style.textAlign = 'left';
         } else w.dir = 'auto';
-        w.addEventListener('input', function () { detVals[f.id] = w.value; summary(); });
+        w.addEventListener('input', function () { detVals[f.id] = w.value; markSeen(); summary(); });
       }
       w.dataset.det = f.id;
       w.setAttribute('aria-label', f.kind === 'check' ? S.tCheck : S.tText);
@@ -302,6 +344,7 @@
         var t = mk('button', 'link-btn', S.hideDet); t.type = 'button';
         t.addEventListener('click', function () { showDet = !showDet; t.textContent = showDet ? S.hideDet : S.showDet; paintDet(); });
         el.fieldsNote.appendChild(t);
+        el.hint.hidden = true;
         paintDet();
         track('fill_detected', { count: total });
       });
@@ -365,6 +408,7 @@
   // Drag a box: move it. Drag its corner: resize. Tap a text box: type in it (the
   // keyboard opens only then, so on a phone the box can be placed first).
   var editing = null;   // id of the text box being typed in
+  function snapBefore(o) { if (!o.snapped) { o.snapped = true; snap(); } }
   function stageEvents() {
     function at(e) { var r = el.stage.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
     var op = null, downAt = null, wasTyping = false, justDragged = false, ptype = 'mouse';
@@ -383,14 +427,14 @@
       var p = at(e);
       op = { it: it, box: box, mode: size ? 'size' : 'move', started: size || grip, id: e.pointerId, sx: e.clientX, sy: e.clientY,
              dx: p[0] - it.x, dy: p[1] - it.y, x0: it.x, y0: it.y, w0: it.w, h0: it.h, s0: it.size, p0: p };
-      if (op.started) el.stage.setPointerCapture(e.pointerId);
+      if (op.started) { snapBefore(op); el.stage.setPointerCapture(e.pointerId); }
       if (pv.active !== it.id) { pv.active = it.id; el.layer.querySelectorAll('.fl-item').forEach(function (x) { x.classList.toggle('active', x === box); }); }
     });
     el.stage.addEventListener('pointermove', function (e) {
       if (!op) return;
       if (!op.started) {
         if (Math.abs(e.clientX - op.sx) + Math.abs(e.clientY - op.sy) < 6) return;
-        op.started = true; el.stage.setPointerCapture(op.id);
+        op.started = true; snapBefore(op); el.stage.setPointerCapture(op.id);
       }
       var p = at(e), it = op.it;
       if (op.mode === 'move') {
@@ -554,9 +598,14 @@
   }
   function open(file) {
     var my = ++token;
-    pv = null; vals = {}; dirty = {}; editing = null; detVals = {}; showDet = true;
-    if (!file || !/\.pdf$/i.test(file.name)) { host.hidden = true; return; }
+    pv = null; vals = {}; dirty = {}; editing = null; detVals = {}; showDet = true; hist = [];
+    if (el.undo) el.undo.disabled = true;
+    var zone = document.getElementById('tool-dropzone');
+    if (!file || !/\.pdf$/i.test(file.name)) { host.hidden = true; if (zone) zone.hidden = false; document.body.classList.remove('fl-on'); return; }
     host.hidden = false;
+    // the editor takes the place of the drop zone; the file row's Remove brings it back
+    if (zone) zone.hidden = true;
+    document.body.classList.add('fl-on');
     if (!el.stage) build();
     el.layer.innerHTML = ''; el.summary.textContent = ''; el.info.textContent = S.loading; el.fieldsNote.hidden = true;
     var fontReady = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('12px FillSans', 'אבג'), document.fonts.load('12px FillSans', 'abc')]).catch(function () {}) : Promise.resolve();
@@ -570,7 +619,14 @@
       thumbs();
       if (el.wrap.clientWidth < 520) { zoom = Math.min(2.2, 1.25 * 595 / el.wrap.clientWidth); el.stage.style.width = (zoom * 100) + '%'; el.stage.style.maxWidth = 'none'; }
       lastW = el.wrap.clientWidth;
-      return show(1).then(function () { return countFields(); });
+      return show(1).then(function () {
+        // on a phone, bring the form up under the site header
+        if (window.innerWidth < 600) {
+          var top = host.getBoundingClientRect().top + window.scrollY - 64;
+          window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+        return countFields();
+      });
     }).catch(function () { if (my === token) host.hidden = true; });
   }
   // how many fields the whole file has (shown once; long files are checked in the background)
@@ -584,7 +640,7 @@
     })(n);
     return chain.then(function () {
       if (!pv) return;
-      if (total) { el.fieldsNote.textContent = S.fieldsFound.replace('{k}', total); el.fieldsNote.hidden = false; track('fill_fields', { count: total }); }
+      if (total) { el.fieldsNote.textContent = S.fieldsFound.replace('{k}', total); el.fieldsNote.hidden = false; el.hint.hidden = true; track('fill_fields', { count: total }); }
       else detect();
     });
   }

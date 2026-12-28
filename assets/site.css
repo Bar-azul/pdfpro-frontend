@@ -371,3 +371,28 @@ textarea.fl-field{resize:none;padding-top:.15em}
 .tool-options .fill .fl-det.fl-fcheck{appearance:none;-webkit-appearance:none;border:1.5px dashed #6ea2e8;border-radius:2px;background:rgba(214,232,255,.35);cursor:pointer}
 .tool-options .fill .fl-det.fl-fcheck:checked{border-style:solid;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolyline points='12,52 40,80 90,18' fill='none' stroke='%23111' stroke-width='14' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/85% no-repeat}
 .fl-note .link-btn{margin-inline-start:.3rem}
+/* ── Fill & Sign: compact toolbar, bottom bar on phones */
+.fl-bar{gap:.35rem;flex-wrap:nowrap;overflow-x:auto;border-bottom:1px solid var(--border);padding:.45rem 0;scrollbar-width:none}
+.fl-bar::-webkit-scrollbar{display:none}
+.fl-tool{min-height:40px;padding:0 .7rem;gap:.35rem;font-size:.92rem;flex:none}
+.fl-ic{display:inline-flex}
+.fl-ic svg{width:18px;height:18px}
+.fl-undo{margin-inline-start:auto}
+.fl-tool:disabled{opacity:.4;cursor:default}
+.fl-hint{font-size:.88rem;margin:.35rem 0}
+.fl-nav{gap:.35rem;margin:.3rem 0}
+.fl-nav>button,.fl-zoom button{min-width:36px;min-height:36px;font-size:1rem}
+.fl-nav .sp-info{font-size:.9rem}
+@media (max-width:600px){
+  body.fl-on{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  body.fl-on .fl-bar{position:fixed;top:auto;bottom:0;left:0;right:0;z-index:60;margin:0;padding:.3rem .4rem calc(.3rem + env(safe-area-inset-bottom));border-top:1px solid var(--border);border-bottom:0;box-shadow:0 -4px 16px rgba(13,27,42,.08);justify-content:space-between;gap:.15rem}
+  body.fl-on .fl-tool{flex:1 1 0;flex-direction:column;gap:.1rem;min-height:54px;padding:.2rem .1rem;border-width:1px;font-size:.72rem;border-radius:10px;min-width:0}
+  body.fl-on .fl-tl{font-size:.72rem;white-space:nowrap}
+  body.fl-on .fl-ic svg{width:20px;height:20px}
+  body.fl-on .fl-undo{margin:0}
+  body.fl-on.fl-typing .fl-bar{display:none}
+  body.fl-on.fl-typing{padding-bottom:0}
+}
+#tool-dropzone[hidden]{display:none!important}
+@media (max-width:600px){html:has(body.fl-on){scroll-padding-bottom:84px}}
+@media (max-width:600px){.fl-note{font-size:.85rem;padding:.4rem .6rem;margin:.2rem 0 .4rem}}
