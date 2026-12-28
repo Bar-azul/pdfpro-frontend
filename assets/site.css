@@ -365,3 +365,9 @@ textarea.fl-field{resize:none;padding-top:.15em}
 /* the toolbar stays in view under the site's sticky header */
 .fl-bar{top:70px;background:#fff}
 @media (max-width:768px){.fl-bar{top:56px}}
+/* places found on a flat form */
+.tool-options .fill .fl-det{border:1px dashed #6ea2e8;background:rgba(214,232,255,.35)}
+.tool-options .fill .fl-det:focus{border-style:solid;background:rgba(214,232,255,.8)}
+.tool-options .fill .fl-det.fl-fcheck{appearance:none;-webkit-appearance:none;border:1.5px dashed #6ea2e8;border-radius:2px;background:rgba(214,232,255,.35);cursor:pointer}
+.tool-options .fill .fl-det.fl-fcheck:checked{border-style:solid;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolyline points='12,52 40,80 90,18' fill='none' stroke='%23111' stroke-width='14' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/85% no-repeat}
+.fl-note .link-btn{margin-inline-start:.3rem}

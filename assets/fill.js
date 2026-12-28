@@ -16,6 +16,9 @@
 
   var pv = null;      // {pdf, count, n, dims: {n: [w, h]}, fields: {n: [...]}, items: [], active}
   var vals = {};      // form field values the user changed
+  var detVals = {};   // values typed into places found on a flat form (see detect())
+  var showDet = true;
+  var API = (window.PDFPro && window.PDFPro.API) || 'https://pdfproweb.onrender.com';
   var dirty = {};
   var tool = 'text', seq = 0, token = 0, lib = null, renderTask = null, zoom = 1, lastFile = null;
   var sigImg = null;  // data URL of the signature, once made
@@ -190,7 +193,7 @@
   }
   function summary() {
     var k = pv.items.filter(function (it) { return it.type !== 'text' || it.text.trim(); }).length;
-    var f = Object.keys(dirty).length;
+    var f = Object.keys(dirty).length + detFilled();
     var parts = [];
     if (k) parts.push(S.countItems.replace('{k}', k));
     if (f) parts.push(S.countFields.replace('{k}', f));
@@ -242,6 +245,99 @@
       el.layer.appendChild(w);
     });
   }
+  // places found on a flat form: inputs and tick boxes like real fields, dashed
+  function paintDet() {
+    el.layer.querySelectorAll('.fl-det').forEach(function (x) { x.remove(); });
+    var list = showDet && pv.det[pv.n]; if (!list) return;
+    var px = pxPerPt(), d = dims(pv.n);
+    list.forEach(function (f) {
+      var w;
+      if (f.kind === 'check') {
+        w = mk('input', 'fl-field fl-fcheck fl-det'); w.type = 'checkbox'; w.checked = !!detVals[f.id];
+        w.addEventListener('change', function () { detVals[f.id] = w.checked; summary(); });
+      } else {
+        w = mk('input', 'fl-field fl-ftext fl-det'); w.type = 'text'; w.value = detVals[f.id] || '';
+        var size = detSize(f, d);
+        w.style.fontSize = (size * px) + 'px';
+        if (f.comb) {
+          // one character per printed box
+          var cellPx = (f.comb[1] - f.comb[0]) * el.stage.clientWidth, digit = textW('0', size) * px;
+          w.dir = 'ltr'; w.inputMode = 'numeric'; w.maxLength = f.comb.length - 1;
+          w.style.letterSpacing = Math.max(0, cellPx - digit) + 'px';
+          w.style.paddingLeft = ((f.comb[0] - f.x) * el.stage.clientWidth + (cellPx - digit) / 2) + 'px';
+          w.style.paddingRight = '0'; w.style.textAlign = 'left';
+        } else w.dir = 'auto';
+        w.addEventListener('input', function () { detVals[f.id] = w.value; summary(); });
+      }
+      w.dataset.det = f.id;
+      w.setAttribute('aria-label', f.kind === 'check' ? S.tCheck : S.tText);
+      w.style.left = (f.x * 100) + '%'; w.style.top = (f.y * 100) + '%';
+      w.style.width = (f.w * 100) + '%'; w.style.height = (f.h * 100) + '%';
+      el.layer.appendChild(w);
+    });
+  }
+  function detSize(f, d) { return Math.min(Math.max(f.h * d[1] * 0.72, 6), 12); }
+  function detFilled() { return Object.keys(detVals).filter(function (k) { var v = detVals[k]; return v === true || (typeof v === 'string' && v.trim()); }).length; }
+
+  // a flat form (no real fields): ask the server where the blanks, lines and tick boxes are
+  function detect() {
+    var my = token, file = pv && pv.file; if (!file) return;
+    el.fieldsNote.textContent = S.detecting; el.fieldsNote.hidden = false;
+    var fd = new FormData(); fd.append('file', file);
+    fetch(API + '/api/edit/detect-fields', { method: 'POST', body: fd }).then(function (r) { return r.ok ? r.json() : null; }).then(function (res) {
+      if (!res || !pv || my !== token) { el.fieldsNote.hidden = true; return; }
+      var total = 0, seq2 = 0, need = [];
+      (res.pages || []).forEach(function (p) {
+        if (!p.fields || !p.fields.length) return;
+        pv.det[p.page] = p.fields.map(function (f) { f.id = 'd' + (++seq2); return f; });
+        total += p.fields.length;
+        if (!pv.dims[p.page]) need.push(p.page);
+      });
+      if (!total) { el.fieldsNote.hidden = true; return; }
+      // page sizes for pages not shown yet, so text sizes can be worked out on submit
+      return Promise.all(need.map(function (n) { return pv.pdf.getPage(n).then(function (pg) { var v = pg.getViewport({ scale: 1 }); pv.dims[n] = pv.dims[n] || [v.width, v.height]; }); })).then(function () {
+        if (!pv || my !== token) return;
+        el.fieldsNote.innerHTML = '';
+        el.fieldsNote.appendChild(document.createTextNode(S.detected.replace('{k}', total) + ' '));
+        var t = mk('button', 'link-btn', S.hideDet); t.type = 'button';
+        t.addEventListener('click', function () { showDet = !showDet; t.textContent = showDet ? S.hideDet : S.showDet; paintDet(); });
+        el.fieldsNote.appendChild(t);
+        paintDet();
+        track('fill_detected', { count: total });
+      });
+    }).catch(function () { if (my === token) el.fieldsNote.hidden = true; });
+  }
+  // what was typed into the found places becomes ordinary boxes for the server
+  function detItems() {
+    var out = [];
+    Object.keys(pv.det).forEach(function (n) {
+      n = +n; var d = dims(n), W = d[0], H = d[1];
+      pv.det[n].forEach(function (f) {
+        var v = detVals[f.id];
+        if (f.kind === 'check') {
+          if (v === true) out.push({ type: 'check', page: n, x: f.x, y: f.y, w: f.w, h: f.h });
+          return;
+        }
+        if (typeof v !== 'string' || !v.trim()) return;
+        var size = detSize(f, d), pad = size * 0.15;
+        var y = f.y + (f.h - size * 1.35 / H) / 2;
+        var hh = size * 1.35 / H;
+        if (f.comb) {
+          v.replace(/\s+/g, '').split('').slice(0, f.comb.length - 1).forEach(function (ch, i) {
+            var cx = (f.comb[i] + f.comb[i + 1]) / 2 * W, cw = textW(ch, size);
+            out.push({ type: 'text', page: n, text: ch, size: size, x: (cx - cw / 2 - pad) / W, y: y, w: (cw + size * 0.6) / W, h: hh });
+          });
+          return;
+        }
+        var t = v.trim(), wPt = textW(t, size) + size * 0.6;
+        var rtlText = /^[^A-Za-z\u00C0-\u024F\u0590-\u05FF]*[\u0590-\u05FF]/.test(t);
+        var x0 = rtlText ? ((f.x + f.w) * W - 2 + pad - wPt) : (f.x * W + 2 - pad);
+        out.push({ type: 'text', page: n, text: t, size: size, x: Math.max(0, x0 / W), y: y, w: Math.min(wPt / W, 1), h: hh });
+      });
+    });
+    return out;
+  }
+
   function syncSame(name, src) {
     el.layer.querySelectorAll('.fl-ftext').forEach(function (x) { if (x !== src && x.dataset.field === name) x.value = src.value; });
   }
@@ -336,7 +432,13 @@
         else if (it.type !== 'text') paint();
         return;
       }
-      if (t.closest('.fl-field')) return;
+      if (t.closest('.fl-field')) {
+        // a found place tapped with the date or signature tool gets the date / the signature
+        if (t.classList.contains('fl-det') && t.classList.contains('fl-ftext') && tool === 'date') {
+          t.value = today(); detVals[t.dataset.det] = t.value; summary(); return;
+        }
+        if (!(t.classList.contains('fl-det') && tool === 'sig')) return;
+      }
       var start = downAt; downAt = null;
       if (!start || Math.abs(e.clientX - start[0]) + Math.abs(e.clientY - start[1]) > 10) return;   // a scroll or a pan
       if (editing !== null || wasTyping) {
@@ -408,7 +510,7 @@
       var f = pv.fields[n] ? Promise.resolve(pv.fields[n]) : readFields(page, n);
       return f.then(function (list) {
         if (my !== token) return;
-        paintFields(list); paint();
+        paintFields(list); paintDet(); paint();
         return renderTask.promise.catch(function () {});
       });
     });
@@ -452,7 +554,7 @@
   }
   function open(file) {
     var my = ++token;
-    pv = null; vals = {}; dirty = {}; editing = null;
+    pv = null; vals = {}; dirty = {}; editing = null; detVals = {}; showDet = true;
     if (!file || !/\.pdf$/i.test(file.name)) { host.hidden = true; return; }
     host.hidden = false;
     if (!el.stage) build();
@@ -464,7 +566,7 @@
     }).then(function (x) {
       if (my !== token) return;
       lib = x[0];
-      pv = { pdf: x[1], count: x[1].numPages, n: 1, dims: {}, fields: {}, items: [], active: null };
+      pv = { pdf: x[1], count: x[1].numPages, n: 1, dims: {}, fields: {}, items: [], active: null, det: {}, file: file };
       thumbs();
       if (el.wrap.clientWidth < 520) { zoom = Math.min(2.2, 1.25 * 595 / el.wrap.clientWidth); el.stage.style.width = (zoom * 100) + '%'; el.stage.style.maxWidth = 'none'; }
       lastW = el.wrap.clientWidth;
@@ -483,6 +585,7 @@
     return chain.then(function () {
       if (!pv) return;
       if (total) { el.fieldsNote.textContent = S.fieldsFound.replace('{k}', total); el.fieldsNote.hidden = false; track('fill_fields', { count: total }); }
+      else detect();
     });
   }
 
@@ -568,7 +671,7 @@
   window.TOOL_HOOKS = {
     validate: function () {
       if (!pv) return '';
-      var any = pv.items.some(function (it) { return it.type !== 'text' || it.text.trim(); }) || Object.keys(dirty).length;
+      var any = pv.items.some(function (it) { return it.type !== 'text' || it.text.trim(); }) || Object.keys(dirty).length || detFilled();
       return any ? '' : S.needAny;
     },
     append: function (fd) {
@@ -577,7 +680,12 @@
         var o = { type: it.type, page: it.n, x: +it.x.toFixed(5), y: +it.y.toFixed(5), w: +it.w.toFixed(5), h: +it.h.toFixed(5) };
         if (it.type === 'text') { o.text = it.text; o.size = +it.size.toFixed(2); }
         return o;
-      });
+      }).concat(detItems().map(function (o) {
+        ['x', 'y', 'w', 'h'].forEach(function (k) { o[k] = Math.min(Math.max(+o[k].toFixed(5), 0), 1); });
+        if (o.w < 0.003) o.w = 0.003; if (o.h < 0.003) o.h = 0.003;
+        if (o.size) o.size = +o.size.toFixed(2);
+        return o;
+      }));
       var fields = {};
       Object.keys(dirty).forEach(function (k) { fields[k] = vals[k]; });
       fd.set('items', JSON.stringify(items));
