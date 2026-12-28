@@ -91,6 +91,7 @@
     el.zout.addEventListener('click', function () { setZoom(zoom / 1.4); });
     el.strip.addEventListener('click', function (e) { var t = e.target.closest('.sp-thumb'); if (t && pv) show(+t.dataset.n); });
     stageEvents();
+    pinchEvents();
     setTool('text');
   }
 
@@ -99,8 +100,39 @@
     el.bar.querySelectorAll('.fl-tool').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tool === t)); });
     el.hint.textContent = { text: S.hText, check: S.hMark, cross: S.hMark, date: S.hDate, sig: S.hSig }[t];
   }
+  // two-finger pinch on the page: the stage widens live, keeping the point between the
+  // fingers in place, and the page is redrawn sharp when the fingers lift. One finger
+  // still scrolls natively.
+  var pinch = null, pinchedAt = 0;
+  function pinchDist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+  function liveZoom(z, mx, my) {
+    var r = el.stage.getBoundingClientRect(), fx = (mx - r.left) / r.width, fy = (my - r.top) / r.height;
+    zoom = Math.min(Math.max(z, 1), 4);
+    el.stage.style.width = (zoom * 100) + '%'; el.stage.style.maxWidth = zoom > 1 ? 'none' : '';
+    var r2 = el.stage.getBoundingClientRect();
+    el.wrap.scrollLeft += r2.left + fx * r2.width - mx;
+    window.scrollBy(0, r2.top + fy * r2.height - my);
+  }
+  function pinchEvents() {
+    el.wrap.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 2 || !pv) return;
+      var t = e.touches;
+      pinch = { d0: pinchDist(t), z0: zoom };
+    }, { passive: true });
+    el.wrap.addEventListener('touchmove', function (e) {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      var t = e.touches;
+      liveZoom(pinch.z0 * pinchDist(t) / pinch.d0, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+    }, { passive: false });
+    el.wrap.addEventListener('touchend', function (e) {
+      if (!pinch || e.touches.length > 1) return;
+      pinch = null; pinchedAt = Date.now();
+      if (pv) show(pv.n);
+    });
+  }
   function setZoom(z) {
-    zoom = Math.min(Math.max(z, 1), 3);
+    zoom = Math.min(Math.max(z, 1), 4);
     el.stage.style.width = (zoom * 100) + '%';
     el.stage.style.maxWidth = zoom > 1 ? 'none' : '';
     if (pv) show(pv.n);
@@ -254,7 +286,7 @@
       e.preventDefault();
       var p = at(e);
       op = { it: it, box: box, mode: size ? 'size' : 'move', started: size || grip, id: e.pointerId, sx: e.clientX, sy: e.clientY,
-             dx: p[0] - it.x, dy: p[1] - it.y, x0: it.x, y0: it.y, w0: it.w, h0: it.h, s0: it.size };
+             dx: p[0] - it.x, dy: p[1] - it.y, x0: it.x, y0: it.y, w0: it.w, h0: it.h, s0: it.size, p0: p };
       if (op.started) el.stage.setPointerCapture(e.pointerId);
       if (pv.active !== it.id) { pv.active = it.id; el.layer.querySelectorAll('.fl-item').forEach(function (x) { x.classList.toggle('active', x === box); }); }
     });
@@ -271,9 +303,12 @@
         return;
       }
       if (it.type === 'text') {
-        it.size = Math.min(Math.max(op.s0 * Math.max(0.4, (p[1] - op.y0) / op.h0), 5), 48); it.y = op.y0; fitText(it);
+        // grows and shrinks with the finger's movement from where it started, so it never jumps
+        var k = Math.max(0.3, (op.h0 + (p[1] - op.p0[1])) / op.h0);
+        it.size = Math.min(Math.max(op.s0 * k, 5), 48); it.y = op.y0; fitText(it);
       } else {
-        var nw = Math.max(op.w0 * 0.3, (rtl ? (op.x0 + op.w0 - p[0]) : (p[0] - op.x0)));
+        var dxp = p[0] - op.p0[0];
+        var nw = Math.max(op.w0 * 0.3, op.w0 + (rtl ? -dxp : dxp));
         it.w = Math.min(nw, 1); it.h = op.h0 * (it.w / op.w0);
         if (rtl) it.x = op.x0 + op.w0 - it.w;
         clamp(it);
@@ -291,6 +326,7 @@
       var t = e.target;
       if (t.classList.contains('fl-del')) { var gone = +t.closest('.fl-item').dataset.id; remove(gone); if (editing === gone) editing = null; op = null; paint(); return; }
       if (justDragged) { justDragged = false; op = null; return; }
+      if (Date.now() - pinchedAt < 400) { downAt = null; op = null; return; }
       var box = t.closest('.fl-item');
       if (box || op) {
         var it = op ? op.it : byId(+box.dataset.id); op = null;
