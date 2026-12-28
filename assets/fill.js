@@ -428,6 +428,7 @@
       pv = { pdf: x[1], count: x[1].numPages, n: 1, dims: {}, fields: {}, items: [], active: null };
       thumbs();
       if (el.wrap.clientWidth < 520) { zoom = Math.min(2.2, 1.25 * 595 / el.wrap.clientWidth); el.stage.style.width = (zoom * 100) + '%'; el.stage.style.maxWidth = 'none'; }
+      lastW = el.wrap.clientWidth;
       return show(1).then(function () { return countFields(); });
     }).catch(function () { if (my === token) host.hidden = true; });
   }
@@ -515,7 +516,15 @@
     return new Blob([u], { type: 'image/png' });
   }
 
-  window.addEventListener('resize', function () { if (pv && pv.dims[pv.n]) show(pv.n); });
+  // redraw only when the width changes: on phones the keyboard opening shrinks the
+  // height, and a redraw then would rebuild the focused box and close the keyboard
+  var lastW = 0;
+  window.addEventListener('resize', function () {
+    if (!pv || !pv.dims[pv.n] || !el.wrap) return;
+    var w = el.wrap.clientWidth;
+    if (w === lastW || editing !== null) return;
+    lastW = w; show(pv.n);
+  });
 
   window.TOOL_HOOKS = {
     validate: function () {
